@@ -202,7 +202,7 @@ function bacaCP(teksCP) {
 const daftarButir = el => el.filter(e => !e.proses).map(e => `${e.elemen}\n${e.butir.map(b => `  [${b.kode}] ${b.t}`).join('\n')}`).join('\n');
 
 // ---------- STATE ----------
-const S = { user: null, menu: 'dasbor', perangkat: [], ringkas: [], docs: [], aktif: null, sekolah: {}, guru: [], kalender: [], sem: 1, rpp: null, slide: null, kaldikTahun: null, kalTahun: null, kalDraf: null, form: null, penyedia: null };
+const S = { user: null, menu: 'dasbor', perangkat: [], ringkas: [], docs: [], aktif: null, sekolah: {}, guru: [], kalender: [], sem: 1, rpp: null, slide: null, kaldikTahun: null, kalTahun: null, kalDraf: null, form: null, ai: {} };
 const aktif = () => S.perangkat.find(p => p.id === S.aktif);
 const dok = (jenis, sem = 0) => S.docs.find(d => d.jenis === jenis && d.semester === sem);
 const tahunKini = () => { const d = new Date(), y = d.getFullYear() - (d.getMonth() < 5 ? 1 : 0); return `${y}/${y + 1}`; };
@@ -656,15 +656,30 @@ function simpanBerkas(blob, nama, akhiran) {
 }
 
 // ---------- AI ----------
+// model[] = rekomendasi (dicek 22 Des 2026); yang pertama menjadi bawaan. Daftar lengkap diambil langsung dari penyedia.
 const PENYEDIA = {
-  gemini: { nama: 'Gemini', bawaan: 'gemini-flash-latest', contoh: 'AIza…', info: 'Buat kunci di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.' },
-  claude: { nama: 'Claude', bawaan: 'claude-sonnet-5-6', contoh: 'sk-ant-…', info: 'Buat kunci di <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude Console</a>. API Claude berbayar sesuai pemakaian dan terpisah dari langganan aplikasi Claude. Sebaiknya pasang batas pengeluaran di sana.' }
+  gemini: { nama: 'Google Gemini', link: 'https://aistudio.google.com/apikey', info: 'Tersedia kuota gratis harian.', model: [['gemini-flash-latest', 'Flash terbaru'], ['gemini-flash-lite-latest', 'Flash-Lite terbaru, paling hemat']], baca: 'pdf' },
+  claude: { nama: 'Claude', link: 'https://platform.claude.com/settings/keys', info: 'Berbayar sesuai pemakaian, terpisah dari langganan aplikasi Claude. Pasang batas pengeluaran di sana.', model: [['claude-sonnet-5-6', 'seimbang'], ['claude-haiku-5-5', 'cepat dan hemat'], ['claude-opus-5-6', 'paling mampu']], baca: 'pdf' },
+  groq: { nama: 'Groq', link: 'https://console.groq.com/keys', info: 'Sangat cepat. Paket gratis membatasi panjang permintaan, jadi RPP yang panjang bisa ditolak.', dasar: 'https://api.groq.com/openai/v1', perantara: 1, model: [['openai/gpt-oss-120b', 'GPT-OSS 120B'], ['openai/gpt-oss-20b', 'GPT-OSS 20B, lebih cepat'], ['llama-3.3-70b-versatile', 'Llama 3.3 70B']] },
+  openrouter: { nama: 'OpenRouter', link: 'https://openrouter.ai/settings/keys', info: 'Banyak model dalam satu kunci. Model gratis dibatasi per hari dan mutunya beragam.', dasar: 'https://openrouter.ai/api/v1', model: [['openrouter/free', 'memilih model gratis secara acak']] },
+  mistral: { nama: 'Mistral', link: 'https://console.mistral.ai/api-keys', info: 'Cek kuota paket Anda di Mistral Console.', dasar: 'https://api.mistral.ai/v1', perantara: 1, model: [['mistral-large-latest', 'Large terbaru'], ['mistral-small-latest', 'Small terbaru, hemat']] }
 };
-const API = 'https://generativelanguage.googleapis.com/v1beta/', API_CLAUDE = 'https://api.anthropic.com/v1/';
+const API = 'https://generativelanguage.googleapis.com/v1beta/', API_CLAUDE = 'https://api.anthropic.com/v1/', JEDA_KUOTA = 6e5, UMUR_DAFTAR = 216e5;
 const headerClaude = kunci => ({ 'content-type': 'application/json', 'x-api-key': kunci, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' });
-// Setiap penyedia punya kunci dan model sendiri; hanya satu yang dipakai pada satu waktu
-const simpananAI = () => { const a = toko.get('ai_' + S.user.id) || {}; return a.penyedia ? a : { penyedia: 'gemini', ...(a.kunci && { gemini: { kunci: a.kunci, model: a.model } }) }; };
-const kunciAI = () => { const a = simpananAI(); return { penyedia: a.penyedia, ...(a[a.penyedia] || {}) }; };
+// Tersimpan per pengguna di browser: urutan prioritas dan { kunci, model, mati } tiap penyedia
+const simpananAI = () => {
+  let a = toko.get('ai_' + S.user.id) || {}; if (a.kunci) a = { penyedia: 'gemini', gemini: { kunci: a.kunci, model: a.model } };
+  const urutan = [...new Set([...(a.urutan || [a.penyedia]), ...Object.keys(PENYEDIA)])].filter(k => PENYEDIA[k]);
+  return { urutan, ...Object.fromEntries(urutan.filter(k => a[k]?.kunci || a[k]?.model).map(k => [k, a[k]])) };
+};
+const simpanAI = a => toko.set('ai_' + S.user.id, a);
+const ubahAI = (k, x) => { const a = simpananAI(); a[k] = { ...a[k], ...x }; simpanAI(a); };
+const modelAI = (k, a = simpananAI()) => a[k]?.model || PENYEDIA[k].model[0][0];
+const aktifAI = () => { const a = simpananAI(); return a.urutan.filter(k => a[k]?.kunci && !a[k].mati); };
+const kunciAI = () => { const k = aktifAI()[0]; return k ? { penyedia: k, ...simpananAI()[k] } : {}; };
+const jedaAI = k => (toko.get('jeda_' + k) || 0) > Date.now();
+const samar = v => v ? v.slice(0, 5) + '••••••' + v.slice(-3) : '';
+const tebakKunci = v => /^sk-ant-/.test(v) ? 'claude' : /^sk-or-/.test(v) ? 'openrouter' : /^gsk_/.test(v) ? 'groq' : /^AIza/.test(v) ? 'gemini' : '';
 let batal = null;
 const tidur = ms => new Promise(r => setTimeout(r, ms));
 function galatAI(s, m = '', penyedia = 'gemini') {
@@ -672,67 +687,108 @@ function galatAI(s, m = '', penyedia = 'gemini') {
   if (/CORS requests/i.test(m)) return 'Organisasi pemilik kunci Claude ini tidak mengizinkan akses langsung dari browser. Pakai kunci dari akun lain.';
   if (s === 402 || /credit balance|spend limit|usage limit/i.test(m)) return `Saldo atau batas pengeluaran ${n} habis. Periksa tagihan di akun ${n} Anda, atau ganti AI di Pengaturan.`;
   if (/API key not valid|API_KEY_INVALID/i.test(m) || s === 401) return `Kunci API ${n} tidak valid. Periksa di menu Pengaturan.`;
-  if (s === 429) return `Kuota ${n} habis atau terlalu cepat. Tunggu sebentar, ganti model atau AI di Pengaturan, atau pakai "Tanpa kunci API".`;
+  if (s === 429 && !/request too large/i.test(m)) return `Kuota ${n} habis atau terlalu cepat. Tunggu sebentar, ganti model atau tambah AI lain di Pengaturan, atau pakai "Tanpa kunci API".`;
   if (s === 404) return 'Model AI ini tidak tersedia. Pilih model lain di Pengaturan.';
   if (s === 403) return `Kunci API ini tidak diizinkan memakai ${n} API dari situs ini.`;
-  if (s === 413) return 'Berkas atau permintaan terlalu besar. Kecilkan berkasnya, lalu coba lagi.';
+  if (s === 413 || /request too large/i.test(m)) return `Permintaan terlalu panjang untuk ${n} dengan paket atau model ini. Pilih model lain atau pakai AI lain.`;
   if (s >= 500) return `Server ${n} sedang sibuk. Coba lagi beberapa saat.`;
   return `${n} menolak permintaan: ${m.slice(0, 200)}`;
 }
-const panggilAI = (prompt, lampiran) => (kunciAI().penyedia === 'claude' ? panggilClaude : panggilGemini)(prompt, lampiran);
-// Jawaban Claude dibaca bertahap (streaming) agar sambungan tidak putus saat dokumennya panjang
-async function panggilClaude(prompt, lampiran) {
-  const { kunci, model } = kunciAI(), putus = e => new Error(e?.name === 'AbortError' ? 'Dibatalkan.' : 'Tidak dapat menghubungi Claude. Periksa internet Anda.');
-  const content = [...(lampiran ? [{ type: lampiran.mimeType === 'application/pdf' ? 'document' : 'image', source: { type: 'base64', media_type: lampiran.mimeType, data: lampiran.data } }] : []), { type: 'text', text: prompt }];
-  for (let n = 0; ; n++) {
-    let status = 0, pesan = '', teksnya = '', henti = '', r;
-    try { r = await fetch(API_CLAUDE + 'messages', { method: 'POST', signal: batal?.signal, headers: headerClaude(kunci), body: JSON.stringify({ model: model || PENYEDIA.claude.bawaan, max_tokens: 32000, stream: true, messages: [{ role: 'user', content }] }) }); } catch (e) { throw putus(e); }
-    if (!r.ok) { const j = await r.json().catch(() => ({})); status = r.status; pesan = j.error?.message || ''; if (j.error?.details?.error_code === 'enforced_spend_limit_reached') status = 402; }
-    else {
-      try {
-        const baca = r.body.getReader(), dek = new TextDecoder(); let sisa = '';
-        const olah = baris => { if (!baris.startsWith('data:')) return; let e; try { e = JSON.parse(baris.slice(5)); } catch { return; } if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta') teksnya += e.delta.text; else if (e.type === 'message_delta') henti = e.delta?.stop_reason || henti; else if (e.type === 'error') { status = { overloaded_error: 529, rate_limit_error: 429, api_error: 500, timeout_error: 504 }[e.error?.type] || 400; pesan = e.error?.message || ''; } };
-        for (;;) { const { done, value } = await baca.read(); sisa += dek.decode(value || new Uint8Array(), { stream: !done }); const b = sisa.split(/\r?\n/); sisa = b.pop(); b.forEach(olah); if (done) { olah(sisa); break; } }
-      } catch (e) { throw putus(e); }
-      if (!status) {
-        if (henti === 'max_tokens') throw new Error('Jawaban AI terpotong. Kurangi jumlah bab per semester atau pilih model lain.');
-        if (henti === 'refusal') throw new Error('Claude menolak permintaan ini. Periksa isi CP atau topiknya, lalu coba lagi.');
-        if (!henti) throw new Error('Sambungan ke Claude terputus sebelum selesai. Coba lagi.');
-        if (!teksnya) throw new Error('AI tidak memberi jawaban. Coba buat ulang.');
-        return teksnya;
-      }
+const galat = (s, m, k) => Object.assign(new Error(galatAI(s, m, k)), { kuota: s === 429 || s === 402 });
+const TERPOTONG = 'Jawaban AI terpotong. Kurangi jumlah bab per semester atau pilih model lain.', KOSONG = 'AI tidak memberi jawaban. Coba buat ulang.';
+const putusAI = (e, k) => new Error(e?.name === 'AbortError' ? 'Dibatalkan.' : PENYEDIA[k].perantara && !lewatPerantara ? `${PENYEDIA[k].nama} tidak bisa dihubungi langsung dari browser. Pasang berkas api/ai.mjs di Vercel, lalu coba lagi.` : `Tidak dapat menghubungi ${PENYEDIA[k].nama}. Periksa internet Anda.`);
+// Jawaban dibaca bertahap (streaming) agar sambungan tidak putus saat dokumennya panjang
+async function bacaAliran(r, k, olah) {
+  try {
+    const baca = r.body.getReader(), dek = new TextDecoder(); let sisa = ''; const baris = b => { if (!b.startsWith('data:')) return; let e; try { e = JSON.parse(b.slice(5)); } catch { return; } olah(e); };
+    for (;;) { const { done, value } = await baca.read(); sisa += dek.decode(value || new Uint8Array(), { stream: !done }); const b = sisa.split(/\r?\n/); sisa = b.pop(); b.forEach(baris); if (done) { baris(sisa); break; } }
+  } catch (e) { throw putusAI(e, k); }
+}
+// Groq dan Mistral lewat /api/ai (Vercel); bila berkas itu tidak ada, dicoba langsung
+let lewatPerantara = null;
+async function kirimOpenAI(k, kunci, a, body) {
+  const P = PENYEDIA[k], isi = { method: body ? 'POST' : 'GET', signal: batal?.signal, headers: { authorization: 'Bearer ' + kunci, ...(body && { 'content-type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) };
+  if (P.perantara && lewatPerantara !== false && /^http/.test(location.origin)) {
+    let r; try { r = await fetch(`${location.origin}/api/ai?p=${k}&a=${a}`, isi); } catch (e) { if (e.name === 'AbortError') throw e; }
+    if (r?.headers.get('x-perantara-ai')) { lewatPerantara = true; return r; } lewatPerantara = false;
+  }
+  return fetch(P.dasar + (a === 'model' ? '/models' : '/chat/completions'), isi);
+}
+const PANGGIL = {
+  async gemini({ kunci, model }, prompt, lampiran) {
+    let r, j; try { r = await fetch(`${API}models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', signal: batal?.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': kunci }, body: JSON.stringify({ contents: [{ role: 'user', parts: [...(lampiran ? [{ inlineData: lampiran }] : []), { text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }) }); j = await r.json().catch(e => { if (e.name === 'AbortError') throw e; return {}; }); } catch (e) { throw putusAI(e, 'gemini'); }
+    if (!r.ok) return { status: r.status, pesan: j.error?.message };
+    const c = j.candidates?.[0]; return { teks: arr(c?.content?.parts).filter(p => !p.thought).map(p => p.text || '').join(''), potong: c?.finishReason === 'MAX_TOKENS', selesai: 1 };
+  },
+  async claude({ kunci, model }, prompt, lampiran) {
+    const o = { teks: '' }, content = [...(lampiran ? [{ type: lampiran.mimeType === 'application/pdf' ? 'document' : 'image', source: { type: 'base64', media_type: lampiran.mimeType, data: lampiran.data } }] : []), { type: 'text', text: prompt }];
+    let r; try { r = await fetch(API_CLAUDE + 'messages', { method: 'POST', signal: batal?.signal, headers: headerClaude(kunci), body: JSON.stringify({ model, max_tokens: 32000, stream: true, messages: [{ role: 'user', content }] }) }); } catch (e) { throw putusAI(e, 'claude'); }
+    if (!r.ok) { const j = await r.json().catch(() => ({})); return { status: j.error?.details?.error_code === 'enforced_spend_limit_reached' ? 402 : r.status, pesan: j.error?.message }; }
+    await bacaAliran(r, 'claude', e => {
+      if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta') o.teks += e.delta.text;
+      else if (e.type === 'message_delta' && e.delta?.stop_reason) { o.selesai = 1; o.potong = e.delta.stop_reason === 'max_tokens'; o.tolak = e.delta.stop_reason === 'refusal'; }
+      else if (e.type === 'error') { o.status = { overloaded_error: 529, rate_limit_error: 429, api_error: 500, timeout_error: 504 }[e.error?.type] || 400; o.pesan = e.error?.message; }
+    });
+    return o;
+  },
+  async openai({ kunci, model, k }, prompt, lampiran) {
+    const o = { teks: '' }, content = lampiran ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:${lampiran.mimeType};base64,${lampiran.data}` } }] : prompt;
+    for (const json of [true, false]) {
+      let r; try { r = await kirimOpenAI(k, kunci, 'chat', { model, stream: true, messages: [{ role: 'user', content }], ...(json && { response_format: { type: 'json_object' } }) }); } catch (e) { throw putusAI(e, k); }
+      if (!r.ok) { const t = await r.text().catch(() => ''); let m = ''; try { const j = JSON.parse(t); m = str(j.error?.message || j.message || j.detail); } catch { m = t.slice(0, 160); } if (json && r.status === 400 && /response_format|json/i.test(m)) continue; return { status: r.status, pesan: m }; }
+      await bacaAliran(r, k, e => { if (e.error) { o.status = +e.error.code || 500; o.pesan = str(e.error.message); return; } const c = e.choices?.[0]; if (typeof c?.delta?.content === 'string') o.teks += c.delta.content; else if (Array.isArray(c?.delta?.content)) o.teks += c.delta.content.map(x => x.text || '').join(''); if (c?.finish_reason) { o.selesai = 1; o.potong = c.finish_reason === 'length' || c.finish_reason === 'model_length'; } });
+      return o;
     }
-    if (n < 2 && (status === 429 || status >= 500)) { langkah(`Server sibuk, mencoba lagi (${n + 1}/2)…`); await tidur(n ? 15000 : 5000); if (batal?.signal.aborted) throw new Error('Dibatalkan.'); continue; }
-    throw new Error(galatAI(status, pesan, 'claude'));
+  }
+};
+// Satu penyedia; "ulang" = berapa kali mencoba lagi saat server sibuk
+async function tanyaAI(k, prompt, lampiran, ulang = 0, model) {
+  const cfg = { kunci: simpananAI()[k]?.kunci, model: model || modelAI(k), k };
+  for (let n = 0; ; n++) {
+    const o = await (PANGGIL[k] || PANGGIL.openai)(cfg, prompt, lampiran);
+    if (o.status) { if (n < ulang && (o.status === 429 || o.status >= 500)) { langkah(`Server sibuk, mencoba lagi (${n + 1}/${ulang})…`); await tidur(n ? 15000 : 5000); if (batal?.signal.aborted) throw new Error('Dibatalkan.'); continue; } throw galat(o.status, o.pesan || '', k); }
+    if (o.potong) throw new Error(TERPOTONG); if (o.tolak) throw new Error(`${PENYEDIA[k].nama} menolak permintaan ini. Periksa isi CP atau topiknya, lalu coba lagi.`);
+    if (!o.selesai) throw new Error(`Sambungan ke ${PENYEDIA[k].nama} terputus sebelum selesai. Coba lagi.`); if (!o.teks.trim()) throw new Error(KOSONG);
+    return o.teks;
   }
 }
-async function panggilGemini(prompt, lampiran) {
-  const { kunci, model } = kunciAI();
-  for (let n = 0; ; n++) {
-    let r, j;
-    try { r = await fetch(`${API}models/${encodeURIComponent(model || PENYEDIA.gemini.bawaan)}:generateContent`, { method: 'POST', signal: batal?.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': kunci }, body: JSON.stringify({ contents: [{ role: 'user', parts: [...(lampiran ? [{ inlineData: lampiran }] : []), { text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }) }); j = await r.json().catch(() => ({})); }
-    catch (e) { if (e.name === 'AbortError') throw new Error('Dibatalkan.'); throw new Error('Tidak dapat menghubungi Gemini. Periksa internet Anda.'); }
-    if (r.ok) {
-      const c = j.candidates?.[0], t = arr(c?.content?.parts).filter(p => !p.thought).map(p => p.text || '').join('');
-      if (c?.finishReason === 'MAX_TOKENS') throw new Error('Jawaban AI terpotong. Kurangi jumlah bab per semester atau pilih model lain.');
-      if (!t) throw new Error('AI tidak memberi jawaban. Coba buat ulang.');
-      return t;
+const bisaBaca = (k, l) => !l || PENYEDIA[k].baca === 'pdf' || (l.mimeType !== 'application/pdf' && (toko.get('daftar_' + k)?.m || []).some(x => x.id === modelAI(k) && x.gambar));
+// Coba penyedia sesuai urutan; yang gagal dilewati, yang kuotanya habis dijeda 10 menit
+async function panggilAI(prompt, lampiran, hindari) {
+  const bisa = aktifAI().filter(k => bisaBaca(k, lampiran)), akhir = k => (k === hindari ? 2 : 0) + (jedaAI(k) ? 1 : 0), urut = [...bisa].sort((a, b) => akhir(a) - akhir(b)), gagalnya = [];
+  if (!urut.length) throw new Error(lampiran ? 'AI yang aktif tidak bisa membaca berkas ini. Isi kunci Gemini atau Claude di Pengaturan.' : 'Belum ada AI aktif. Isi kuncinya di Pengaturan.');
+  for (const [i, k] of urut.entries()) {
+    try { const teks = await tanyaAI(k, prompt, lampiran, i === urut.length - 1 ? 2 : 0); toko.set('jeda_' + k, null); return { teks, k }; }
+    catch (e) {
+      if (/^Dibatalkan/.test(e.message)) throw e;
+      if (e.kuota) toko.set('jeda_' + k, Date.now() + JEDA_KUOTA); gagalnya.push(`${PENYEDIA[k].nama}: ${e.message}`);
+      if (i < urut.length - 1) langkah(`${PENYEDIA[k].nama} gagal, pindah ke ${PENYEDIA[urut[i + 1]].nama}…`); else throw urut.length > 1 ? new Error('Semua AI gagal. ' + gagalnya.join(' ')) : e;
     }
-    if (n < 2 && (r.status === 429 || r.status >= 500)) { langkah(`Server sibuk, mencoba lagi (${n + 1}/2)…`); await tidur(n ? 15000 : 5000); if (batal?.signal.aborted) throw new Error('Dibatalkan.'); continue; }
-    throw new Error(galatAI(r.status, j.error?.message));
   }
+}
+// ---------- DAFTAR MODEL ----------
+const BUKAN_CHAT = /whisper|orpheus|tts|transcri|speech|audio|embed|moderation|guard|ocr|imagen|image|veo|lyria|live|realtime|aqa|robotics|rerank|computer|omni|voxtral/i, POLA_GAMBAR = /vision|[-_/]vl\b|-vl-|llama-4|pixtral|qwen3\.[5-9]/i;
+async function ambilModel(k, kunci) {
+  let r; try { r = k === 'claude' ? await fetch(API_CLAUDE + 'models?limit=100', { headers: headerClaude(kunci) }) : k === 'gemini' ? await fetch(API + 'models?pageSize=1000', { headers: { 'x-goog-api-key': kunci } }) : await kirimOpenAI(k, kunci, 'model'); } catch (e) { throw putusAI(e, k); }
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw galat(r.status, str(j.error?.message || j.message || j.detail), k);
+  let m;
+  if (k === 'gemini') m = arr(j.models).filter(x => arr(x.supportedGenerationMethods).includes('generateContent')).map(x => ({ id: str(x.name).replace('models/', ''), gambar: true })).filter(x => /^gemini/.test(x.id));
+  else if (k === 'claude') m = arr(j.data).map(x => ({ id: x.id, gambar: true }));
+  else m = arr(Array.isArray(j) ? j : j.data).filter(x => x.id && x.active !== false && x.capabilities?.completion_chat !== false && !(x.architecture?.output_modalities && !x.architecture.output_modalities.includes('text')) && !(x.deprecation && Date.parse(x.deprecation) < Date.now())).map(x => ({ id: x.id, gambar: x.architecture ? arr(x.architecture.input_modalities).includes('image') : x.capabilities && 'vision' in x.capabilities ? !!x.capabilities.vision : POLA_GAMBAR.test(x.id), ...((/:free$/.test(x.id) || (x.pricing && +x.pricing.prompt === 0 && +x.pricing.completion === 0)) && { gratis: 1 }) }));
+  m = [...new Map(m.filter(x => !BUKAN_CHAT.test(x.id)).map(x => [x.id, x])).values()].sort((a, b) => (b.gratis || 0) - (a.gratis || 0) || a.id.localeCompare(b.id)).slice(0, 600);
+  toko.set('daftar_' + k, { t: Date.now(), m }); return m;
 }
 function bacaJSON(t) {
-  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  t = t.replace(/<think>[\s\S]*?<\/think>/gi, ''); const a = t.indexOf('{'), b = t.lastIndexOf('}');
   try { if (a < 0) throw 0; return JSON.parse(t.slice(a, b + 1)); } catch { throw new Error('Jawaban AI bukan format yang diminta. Coba lagi.'); }
 }
 // Minta AI, periksa ketentuan prompt, dan minta perbaikan satu kali bila ada yang dilanggar
 async function mintaAI(judul, prompt, rapikan, manual, lampiran) {
   prompt += '\n\nJawab HANYA dengan satu objek JSON valid sesuai bentuk di atas, dalam bahasa Indonesia, tanpa penjelasan dan tanpa Markdown.';
   if (manual) return dialogManual(judul, prompt, rapikan, lampiran);
-  langkah(judul); let p = prompt, hasil = null;
+  langkah(judul); let p = prompt, hasil = null, terakhir;
   for (let n = 0; n < 2; n++) {
-    try { const h = rapikan(bacaJSON(await panggilAI(p, lampiran))); hasil = h; if (!h.salah.length) return h.isi; p = prompt + '\n\nJawaban sebelumnya melanggar ketentuan berikut; perbaiki semuanya:\n- ' + h.salah.slice(0, 15).join('\n- '); }
+    try { const o = await panggilAI(p, lampiran, terakhir); terakhir = o.k; const h = rapikan(bacaJSON(o.teks)); if (!h.salah.length || !hasil) terakhir = undefined; hasil = h; if (!h.salah.length) return h.isi; p = prompt + '\n\nJawaban sebelumnya melanggar ketentuan berikut; perbaiki semuanya:\n- ' + h.salah.slice(0, 15).join('\n- '); }
     catch (e) { if (/bukan format/.test(e.message) && !n) continue; if (hasil && !/Dibatalkan/.test(e.message)) break; throw e; }
     if (!n) langkah(judul + ' (memeriksa ulang)');
   }
@@ -1227,11 +1283,9 @@ const HAL = {
     return '<div><button class="btn k" data-a="slideTutup">← Semua slide</button></div>' + kepalaDok('Slide Presentasi', esc(d.topik), s ? '<button class="btn u" data-a="slideUnduh">Unduh PowerPoint</button>' : '') + (s ? `<details class="kaca kotak"><summary style="cursor:pointer;font-weight:600">Buat ulang atau pakai NotebookLM</summary><div style="margin-top:14px">${form}</div></details>` + EDIT + modelSlide(s).map((o, i) => `<section style="max-width:980px"><h3 style="margin-bottom:8px">Slide ${i + 1}</h3>${htmlSlide(o)}<div class="redup" style="padding:8px 4px 10px">${htmlBagian({ v: o.vis.ide, p: `slide.${o.visPath}.ide`, lab: 'Ide visual:' })}${htmlBagian({ v: o.vis.catatan, p: `slide.${o.visPath}.catatan`, lab: 'Catatan guru:' })}</div></section>`).join('') : form);
   },
   atur() {
-    const semua = simpananAI(), k = S.penyedia ||= semua.penyedia, P = PENYEDIA[k], a = semua[k] || {}, md = toko.get('model_' + k) || [], pakai = kunciAI().kunci && semua.penyedia === k;
-    return `<h1>Pengaturan</h1><form id="fAI" class="kaca kotak grid"><div class="s12"><h2>AI penyusun dokumen</h2><p class="redup">${kunciAI().kunci ? `Sekarang memakai ${PENYEDIA[semua.penyedia].nama}.` : 'Pilih salah satu, lalu isi kuncinya.'}</p></div>
-    <div class="s12"><div class="tab" role="group" aria-label="Penyedia AI">${Object.entries(PENYEDIA).map(([x, z]) => `<button type="button" class="${x === k ? 'on' : ''}" aria-pressed="${x === k}" data-a="penyedia" data-x="${x}">${z.nama}${semua[x]?.kunci ? ' ✓' : ''}</button>`).join('')}</div></div>
-    <p class="s12 redup">${P.info} Kunci hanya tersimpan di browser ini. Jangan simpan di komputer yang dipakai bersama.</p>
-    <input type="hidden" name="penyedia" value="${k}"><label class="s6">Kunci API ${P.nama}<input name="kunci" type="password" autocomplete="off" placeholder="${P.contoh}" value="${esc(a.kunci)}"></label><label class="s6">Model<select name="model">${opsi(a.model || P.bawaan, [...new Set([P.bawaan, a.model, ...md].filter(Boolean))])}</select><span class="bantu">Daftar model terisi setelah kunci diperiksa.</span></label><div class="s12 baris"><button class="btn u">${pakai ? 'Simpan dan periksa kunci' : `Simpan dan pakai ${P.nama}`}</button>${a.kunci ? '<button type="button" class="btn h" data-a="hapusKunci">Hapus kunci</button>' : ''}</div></form>
+    const a = simpananAI(), n = aktifAI();
+    return `<h1>Pengaturan</h1><section class="kaca kotak"><h2>AI penyusun dokumen</h2><p class="redup" style="margin-top:4px">${n.length ? `Dicoba berurutan: ${n.map(k => PENYEDIA[k].nama).join(', lalu ')}. Bila satu gagal atau kuotanya habis, aplikasi pindah ke berikutnya.` : 'Isi kunci minimal satu AI. Bila diisi lebih dari satu, aplikasi pindah otomatis saat salah satunya gagal.'}</p><p class="redup">Kunci hanya tersimpan di browser ini. Jangan simpan di komputer yang dipakai bersama.</p></section>
+    ${a.urutan.map((k, i) => kartuAI(k, i)).join('')}
     ${S.user.role === 'guru' ? `<form id="fProfil" class="kaca kotak grid"><div class="s12"><h2>Profil guru</h2></div><label class="s6">Nama lengkap<input name="nama" required value="${esc(S.user.nama)}"></label><label class="s6">NIP<input name="nip" value="${esc(S.user.nip)}"></label><label class="s6">Password lama<input name="lama" type="password" autocomplete="current-password"></label><label class="s6">Password baru<input name="baru" type="password" autocomplete="new-password" minlength="8"><span class="bantu">Kosongkan bila tidak ingin mengganti.</span></label><div class="s12"><button class="btn u">Simpan profil</button></div></form>` : ''}`;
   },
   guru() {
@@ -1289,6 +1343,26 @@ function cakupan(p, d) {
   if (!semua.length) return '';
   return `<details class="kaca kotak"><summary style="cursor:pointer;font-weight:600">TP mencakup ${semua.length - n} dari ${semua.length} butir CP Fase ${esc(p.fase)}</summary>${n ? `<p class="redup" style="margin:10px 0">Butir berikut belum dipakai. CP berlaku untuk satu fase, jadi butir ini bisa dipelajari di kelas lain pada fase yang sama.</p>${sisa.map(([e, b]) => `<h3>${esc(e)}</h3><ul style="margin:4px 0 12px;padding-left:20px">${b.map(x => `<li>${esc(x.t)}</li>`).join('')}</ul>`).join('')}` : ''}</details>`;
 }
+// S.ai: status dan kata cari tiap kartu AI, hanya selama halaman terbuka
+function opsiModel(k) {
+  const P = PENYEDIA[k], cur = modelAI(k), md = toko.get('daftar_' + k)?.m || [], q = (S.ai[k]?.cari || '').toLowerCase(), info = id => md.find(x => x.id === id), tanda = x => (x?.gambar ? ' · baca gambar' : '') + (x?.gratis ? ' · gratis' : '');
+  const o = (id, ket, x) => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(id + (ket ? ' (' + ket + ')' : '') + tanda(x))}</option>`, rek = P.model.filter(([id]) => !md.length || info(id) || id === 'openrouter/free'), idRek = rek.map(x => x[0]), lain = md.filter(x => !idRek.includes(x.id) && (x.id === cur || x.id.toLowerCase().includes(q)));
+  return `${idRek.includes(cur) || lain.some(x => x.id === cur) ? '' : `<optgroup label="Dipakai sekarang">${o(cur)}</optgroup>`}${rek.length ? `<optgroup label="Rekomendasi">${rek.map(([id, ket]) => o(id, ket, info(id))).join('')}</optgroup>` : ''}${lain.length ? `<optgroup label="Semua model (${lain.length})">${lain.map(x => o(x.id, '', x)).join('')}</optgroup>` : ''}<optgroup label="Lainnya"><option value="__lain__">Ketik ID model…</option></optgroup>`;
+}
+function kartuAI(k, i) {
+  const P = PENYEDIA[k], a = simpananAI(), x = a[k] || {}, st = S.ai[k] || {}, md = toko.get('daftar_' + k), chip = (t, f) => `<span style="font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:7px;background:${f}">${t}</span>`;
+  return `<section class="kaca kotak" data-ai="${k}" aria-label="${P.nama}"><div class="baris antar" style="margin-bottom:12px"><div class="baris"><h2>${i + 1}. ${P.nama}</h2>${x.kunci ? x.mati ? chip('Nonaktif', '#eff3f7') : chip('Aktif', '#D9EAD3') : chip('Belum diisi', '#eff3f7')}${x.kunci && jedaAI(k) ? chip('Kuota habis, dijeda', '#FFE699') : ''}</div><div class="baris"><button class="btn k" data-a="aiNaik" data-x="${k}" aria-label="Naikkan prioritas ${P.nama}" ${i ? '' : 'disabled'}>↑</button><button class="btn k" data-a="aiTurun" data-x="${k}" aria-label="Turunkan prioritas ${P.nama}" ${i < a.urutan.length - 1 ? '' : 'disabled'}>↓</button></div></div>
+  <div class="grid"><form class="s6" data-f="fKunci"><input type="hidden" name="k" value="${k}"><label>Kunci API<input name="kunci" type="password" autocomplete="off" placeholder="${x.kunci ? esc(samar(x.kunci)) + ' (isi untuk mengganti)' : 'Tempel kunci di sini'}"></label><div class="baris" style="margin-top:10px"><button class="btn k u">Simpan kunci</button><a href="${P.link}" target="_blank" rel="noopener" style="font-size:13.5px">Dapatkan kunci</a>${x.kunci ? `<button type="button" class="btn k h" data-a="hapusKunci" data-x="${k}">Hapus kunci</button>` : ''}</div><span class="bantu">${P.info}</span></form>
+  <div class="s6"><label>Model<select data-c="aiModel" data-x="${k}">${opsiModel(k)}</select></label>${(md?.m.length || 0) > 25 ? `<input data-cari="${k}" aria-label="Cari model ${P.nama}" placeholder="Cari model" value="${esc(st.cari)}">` : ''}${st.ketik ? `<form data-f="fModel" class="baris" style="flex-wrap:nowrap"><input type="hidden" name="k" value="${k}"><input name="model" aria-label="ID model" placeholder="ID model persis" required><button class="btn k u" style="margin-top:5px">Pakai</button></form>` : ''}
+  <div class="baris" style="margin-top:10px">${x.kunci ? `<button class="btn k" data-a="aiUji" data-x="${k}">Uji</button><button class="btn k" data-a="aiMuat" data-x="${k}">Muat ulang model</button><label style="font-weight:400"><input type="checkbox" data-c="aiAktif" data-x="${k}" ${x.mati ? '' : 'checked'}>Aktif</label>` : ''}</div>
+  <p class="bantu" role="status" style="${st.g === true ? 'color:#B3261E' : st.g === false ? 'color:#24501a' : ''}">${esc(st.t || (md ? `${md.m.length} model tersedia.` : 'Daftar model terisi setelah kunci disimpan.'))}</p></div></div></section>`;
+}
+function gambarAI(k, t, g) { S.ai[k] = { ...S.ai[k], ...(t !== undefined && { t, g }) }; const e = $(`[data-ai="${k}"]`); if (e) { const w = document.createElement('div'); w.innerHTML = kartuAI(k, simpananAI().urutan.indexOf(k)); e.replaceWith(w.firstElementChild); } }
+async function ujiAI(k) {
+  gambarAI(k, `Menguji ${modelAI(k)}…`); const t0 = Date.now();
+  try { bacaJSON(await tanyaAI(k, 'Balas hanya dengan JSON {"ok":true} tanpa teks lain.')); toko.set('jeda_' + k, null); gambarAI(k, `✓ ${modelAI(k)} siap dipakai (${((Date.now() - t0) / 1000).toFixed(1)} detik).`, false); return true; }
+  catch (e) { gambarAI(k, '✗ ' + e.message, true); return false; }
+}
 function ketCP(f) {
   const m = mapelCP(f.mapel), fase = f.fase;
   if (!f.mapel) return 'Terisi otomatis setelah mata pelajaran dan kelas dipilih.';
@@ -1317,7 +1391,7 @@ function halProta(p, jenis) {
 // ---------- AKSI ----------
 const data = f => Object.fromEntries([...new FormData(f)].map(([k, v]) => [k, String(v).trim()]));
 async function kerja(fn, btn) { if (btn) btn.disabled = true; try { await fn(); } catch (e) { console.error(e); toast(terjemah(e), 1); } finally { if (btn?.isConnected) btn.disabled = false; } }
-async function pastiAI(manual) { if (manual || kunciAI().kunci) return true; if (await tanya('Kunci API belum diisi', 'Isi kunci Gemini atau Claude di Pengaturan, atau pilih "Tanpa kunci API" untuk menyalin perintah ke aplikasi AI yang biasa Anda pakai.', 'Buka Pengaturan')) { S.menu = 'atur'; gambar(); } return false; }
+async function pastiAI(manual) { if (manual || kunciAI().kunci) return true; if (await tanya('Kunci API belum diisi', 'Isi kunci salah satu AI di Pengaturan, atau pilih "Tanpa kunci API" untuk menyalin perintah ke aplikasi AI yang biasa Anda pakai.', 'Buka Pengaturan')) { S.menu = 'atur'; gambar(); } return false; }
 const jalanAI = (judul, manual, fn) => manual ? fn() : denganProses(judul, fn);
 const get = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
 const set = (o, p, v) => { const k = p.split('.'), z = k.pop(); get(o, k.join('.'))[z] = v; };
@@ -1327,8 +1401,8 @@ async function masuk(u) { S.user = u; S.menu = 'dasbor'; await muatSemua(); gamb
 const AKSI = {
   peran(x) { peran = x; gambarLogin(); },
   async cepat(x) { if (IS_PREVIEW) await masuk(await db.masuk(x)); },
-  async keluar() { await simpanTunda(); try { await db.keluar(); } catch { toko.set('sesi', null); } Object.assign(S, { user: null, perangkat: [], docs: [], ringkas: [], guru: [], kalender: [], sekolah: {}, aktif: null, form: null, kalDraf: null, kalTahun: null, rpp: null, slide: null, penyedia: null, kaldikTahun: null }); gambar(); },
-  async menu(x) { await simpanTunda(); $('.tirai')?.remove(); S.menu = x; S.form = null; S.rpp = null; S.slide = null; S.penyedia = null; if (x === 'kalender') S.kalDraf = null; if (x === 'kaldik') S.kalender = await db.list('kalender'); gambar(); },
+  async keluar() { await simpanTunda(); try { await db.keluar(); } catch { toko.set('sesi', null); } Object.assign(S, { user: null, perangkat: [], docs: [], ringkas: [], guru: [], kalender: [], sekolah: {}, aktif: null, form: null, kalDraf: null, kalTahun: null, rpp: null, slide: null, ai: {}, kaldikTahun: null }); gambar(); },
+  async menu(x) { await simpanTunda(); $('.tirai')?.remove(); S.menu = x; S.form = null; S.rpp = null; S.slide = null; if (x === 'atur') { S.ai = {}; for (const k of aktifAI()) if (Date.now() - (toko.get('daftar_' + k)?.t || 0) > UMUR_DAFTAR) ambilModel(k, simpananAI()[k].kunci).then(() => S.menu === 'atur' && gambarAI(k)).catch(() => { /* daftar lama tetap dipakai */ }); } if (x === 'kalender') S.kalDraf = null; if (x === 'kaldik') S.kalender = await db.list('kalender'); gambar(); },
   lain() { const e = tirai(`<div class="baris antar"><h2>Menu</h2><button class="btn k" data-t>Tutup</button></div><div>${menuSaya().filter(m => !['dasbor', 'atp', 'prosem', 'rpp'].includes(m[0])).map(tombolNav).join('')}<button class="nav" data-a="keluar">${IK.keluar}Keluar</button></div>`); e.addEventListener('click', v => { if (v.target === e || v.target.closest('[data-t]')) e.remove(); }); },
   async baru() { await simpanTunda(); S.menu = 'data'; S.form = {}; gambar(); },
   async buka(x) { await pilihPerangkat(x); S.menu = !dok('atp') ? 'atp' : !dok('prota') ? 'prota' : 'rpp'; gambar(); },
@@ -1353,8 +1427,11 @@ const AKSI = {
   async slideBuka(x) { await simpanTunda(); S.menu = 'slide'; S.slide = x; gambar(); }, async slideTutup() { await simpanTunda(); S.slide = null; gambar(); },
   async slideUnduh() { await simpanTunda(); const s = S.docs.find(y => y.id === S.slide).isi.slide; toast('Menyiapkan PowerPoint…'); simpanBerkas(await buatPptx(s), `Slide ${aktif().mapel} Kelas ${aktif().kelas} ${s.judul}`.slice(0, 100), '.pptx'); toast('PowerPoint diunduh.'); },
   async slideNotebook() { const d = S.docs.find(y => y.id === S.slide), t = promptNotebook(aktif(), d, data($('#fSlide'))); try { await navigator.clipboard.writeText(t); toast('Prompt tersalin. Unduh RPP sebagai Word, unggah ke NotebookLM sebagai sumber, lalu tempel prompt ini.'); } catch { const e = tirai('<h2>Prompt NotebookLM</h2><textarea readonly style="min-height:260px" aria-label="Prompt NotebookLM"></textarea><button class="btn u">Tutup</button>'); $('textarea', e).value = t; $('textarea', e).select(); $('button', e).onclick = () => e.remove(); } },
-  penyedia(x) { S.penyedia = x; gambar(true); },
-  hapusKunci() { const a = simpananAI(), k = S.penyedia; delete a[k]; const lain = Object.keys(PENYEDIA).find(x => a[x]?.kunci); if (a.penyedia === k && lain) a.penyedia = lain; toko.set('ai_' + S.user.id, lain ? a : null); toko.set('model_' + k, null); gambar(); toast(`Kunci ${PENYEDIA[k].nama} dihapus dari browser ini.`); },
+  aiNaik(k) { const a = simpananAI(), i = a.urutan.indexOf(k); [a.urutan[i - 1], a.urutan[i]] = [k, a.urutan[i - 1]]; simpanAI(a); gambar(true); },
+  aiTurun(k) { const a = simpananAI(), i = a.urutan.indexOf(k); [a.urutan[i + 1], a.urutan[i]] = [k, a.urutan[i + 1]]; simpanAI(a); gambar(true); },
+  async aiUji(k) { await ujiAI(k); },
+  async aiMuat(k) { gambarAI(k, 'Memuat daftar model…'); try { const m = await ambilModel(k, simpananAI()[k].kunci); gambarAI(k, `${m.length} model dimuat.`, false); } catch (e) { gambarAI(k, e.message, true); } },
+  async hapusKunci(k) { if (!await tanya(`Hapus kunci ${PENYEDIA[k].nama}?`, 'Kunci dihapus dari browser ini. Kunci di akun penyedianya tidak ikut terhapus.')) return; const a = simpananAI(); delete a[k]; simpanAI(a); toko.set('daftar_' + k, null); toko.set('jeda_' + k, null); delete S.ai[k]; gambar(true); toast('Kunci dihapus dari browser ini.'); },
   guruForm(x) {
     const g = S.guru.find(y => y.id === x) || { aktif: true }, e = tirai(`<h2>${g.id ? 'Ubah guru' : 'Tambah guru'}</h2><form style="display:grid;gap:14px"><label>Nama lengkap<input name="nama" required value="${esc(g.nama)}"></label><label>NIP<input name="nip" value="${esc(g.nip)}"></label><label>Username<input name="username" required minlength="3" pattern="[A-Za-z0-9._\\-]+" title="Huruf, angka, titik, garis bawah, atau strip" autocapitalize="none" value="${esc(g.username)}"></label><label>Password<input name="password" type="password" minlength="8" autocomplete="new-password" ${g.id ? '' : 'required'}><span class="bantu">Minimal 8 karakter.${g.id ? ' Kosongkan bila tidak diganti.' : ''}</span></label><label><input type="checkbox" name="aktif" ${g.aktif ? 'checked' : ''}>Akun aktif</label><div class="baris" style="justify-content:flex-end"><button type="button" class="btn" data-t>Batal</button><button class="btn u">Simpan</button></div></form>`);
     e.querySelector('[data-t]').onclick = () => e.remove();
@@ -1373,6 +1450,8 @@ const UBAH = {
   cpOto: e => isiCP(e.form),
   rppTP: e => { const t = daftarTP(aktif())[+e.value]; e.form.topik.value = t.materi; $('#rppTujuan').textContent = t.tujuan; },
   rppWaktu: e => { const f = e.form, [a, b] = bagiWaktu(f.jp.value * f.menit.value); f.awal.value = a; f.penutup.value = b; },
+  aiModel: async e => { const k = e.dataset.x, lama = modelAI(k); if (e.value === '__lain__') { S.ai[k] = { ...S.ai[k], ketik: 1 }; gambarAI(k); $(`[data-ai="${k}"] [name=model]`).focus(); return; } ubahAI(k, { model: e.value }); if (!simpananAI()[k].kunci) return gambarAI(k, 'Model dipilih. Isi kunci API untuk memakainya.'); if (!await ujiAI(k) && lama !== modelAI(k)) gambarAI(k, `${S.ai[k].t} Model sebelumnya: ${lama}.`, true); },
+  aiAktif: e => { ubahAI(e.dataset.x, { mati: !e.checked }); gambar(true); },
   kaldikTahun: e => { S.kaldikTahun = e.value; gambar(); },
   kalTahun: e => { S.kalTahun = e.value; S.kalDraf = null; gambar(); },
   kalBerkas: async e => {
@@ -1406,22 +1485,22 @@ const KIRIM = {
     const p = aktif(), x = S.docs.find(y => y.id === S.slide); if (!await pastiAI(m) || !await timpa(x.isi.slide)) return;
     await jalanAI('Membuat slide presentasi', m, () => buatSlide(p, x, { pemantik: d.pemantik, nama: d.nama, jumlah: +d.jumlah }, m)); gambar();
   },
-  async fAI(d) {
-    if (!d.kunci) throw new Error('Isi kunci API dulu.');
-    const k = d.penyedia, claude = k === 'claude'; let r;
-    if (claude !== /^sk-ant-/.test(d.kunci)) throw new Error(claude ? 'Kunci Claude diawali "sk-ant-". Periksa lagi kuncinya.' : 'Itu kunci Claude. Pilih tab Claude dulu.');
-    try { r = await fetch(claude ? API_CLAUDE + 'models?limit=100' : API + 'models?pageSize=200', { headers: claude ? headerClaude(d.kunci) : { 'x-goog-api-key': d.kunci } }); } catch { throw new Error(`Tidak dapat menghubungi ${PENYEDIA[k].nama}. Periksa internet Anda.`); }
-    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(galatAI(r.status, j.error?.message, k));
-    const md = claude ? arr(j.data).map(m => m.id).filter(n => /^claude/.test(n)) : arr(j.models).filter(m => arr(m.supportedGenerationMethods).includes('generateContent')).map(m => m.name.replace('models/', '')).filter(n => /^gemini/.test(n) && !/image|tts|audio|live|embedding|robotics|computer|omni|transcribe/.test(n));
-    let model = d.model; if (claude && md.length && !md.includes(model)) model = md.find(n => /sonnet/.test(n)) || md[0];
-    toko.set('model_' + k, md); toko.set('ai_' + S.user.id, { ...simpananAI(), penyedia: k, [k]: { kunci: d.kunci, model } }); gambar(); toast(`Kunci valid. Aplikasi sekarang memakai ${PENYEDIA[k].nama}.`);
+  async fKunci(d) {
+    const { k, kunci } = d, lain = tebakKunci(kunci); if (!kunci) throw new Error('Tempel kunci API dulu.');
+    if (/\s/.test(kunci) || kunci.length > 400) throw new Error('Kunci API tidak boleh berisi spasi. Salin ulang kuncinya.');
+    if (lain && lain !== k) throw new Error(`Itu kunci ${PENYEDIA[lain].nama}. Tempel di kartu ${PENYEDIA[lain].nama}.`);
+    gambarAI(k, 'Memeriksa kunci…'); let m; try { m = await ambilModel(k, kunci); } catch (e) { return gambarAI(k, e.message, true); }
+    const cur = modelAI(k), ada = id => m.some(x => x.id === id) || id === 'openrouter/free', model = !m.length || ada(cur) ? cur : PENYEDIA[k].model.map(x => x[0]).find(ada) || m[0].id;
+    ubahAI(k, { kunci, model, mati: false }); toko.set('jeda_' + k, null); gambar(true); await ujiAI(k);
   },
+  async fModel(d) { if (!/^[\w.:\/@+~-]{2,120}$/.test(d.model)) throw new Error('ID model tidak valid.'); ubahAI(d.k, { model: d.model }); S.ai[d.k] = { ...S.ai[d.k], ketik: 0 }; if (simpananAI()[d.k].kunci) await ujiAI(d.k); else gambarAI(d.k); },
   async fProfil(d) { await db.profil(d); S.user.nama = d.nama; S.user.nip = d.nip; gambar(); toast('Profil disimpan.'); },
   async fSekolah(d) { S.sekolah = await db.sekolah(d); gambar(); toast('Data sekolah disimpan.'); }
 };
 root.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) kerja(async () => AKSI[b.dataset.a](b.dataset.x, !!b.dataset.m, b), b); });
 root.addEventListener('change', e => { const f = UBAH[e.target.dataset?.c]; if (f) kerja(async () => f(e.target)); });
-root.addEventListener('submit', e => { const f = KIRIM[e.target.getAttribute('id')]; if (!f) return; e.preventDefault(); kerja(() => f(data(e.target), e.submitter?.value === 'manual'), e.submitter); });
+root.addEventListener('submit', e => { const f = KIRIM[e.target.dataset.f || e.target.getAttribute('id')]; if (!f) return; e.preventDefault(); kerja(() => f(data(e.target), e.submitter?.value === 'manual'), e.submitter); });
+root.addEventListener('input', e => { const k = e.target.dataset?.cari; if (!k) return; S.ai[k] = { ...S.ai[k], cari: e.target.value }; $(`[data-ai="${k}"] [data-c=aiModel]`).innerHTML = opsiModel(k); });
 // tempel sebagai teks polos agar format luar tidak ikut masuk
 root.addEventListener('paste', e => { if (e.target.closest?.('.ed')) { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); } });
 root.addEventListener('keydown', e => { const x = e.target.closest?.('.ed'); if (!x) return; if (e.key === 'Escape' || (e.key === 'Enter' && x.dataset.num)) { e.preventDefault(); x.blur(); } else if (e.key === 'Enter') { e.preventDefault(); document.execCommand('insertText', false, '\n'); } });
