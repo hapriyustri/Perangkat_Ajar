@@ -1365,7 +1365,7 @@ function gambar(jagaGulir) {
 }
 // Satu formulir untuk semua: alamat email = Admin (Supabase Auth), selain itu = guru (tabel guru)
 function gambarLogin(galat = '', isian = '') {
-  root.innerHTML = `<div class="masuk"><form class="kaca" id="fLogin"><div class="sapa" style="padding:0"><div class="foto" style="margin:0">${maskot('l')}</div></div><div style="text-align:center"><h1>Perangkat Ajar</h1><p class="redup">Untuk guru SD dan MI se-Kabupaten Majene.</p></div>
+  root.innerHTML = `<div class="masuk"><form class="kaca" id="fLogin"><div class="sapa" style="padding:0"><div class="foto" style="margin:0">${maskot('l')}</div></div><div style="text-align:center"><h1>Perangkat Ajar</h1><p class="redup">Rencanakan pembelajaran lebih mudah dan terarah</p></div>
   ${IS_PREVIEW ? '<div class="pv">Mode Preview Aktif</div><div class="baris"><button type="button" class="btn u" style="flex:1" data-a="cepat" data-x="guru">Coba sebagai Guru</button><button type="button" class="btn" style="flex:1" data-a="cepat" data-x="admin">Coba sebagai Admin</button></div>' : ''}
   <label>Username atau email<input name="u" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required value="${esc(isian)}"></label><label>Password<input name="p" type="password" autocomplete="current-password" required></label>
   <p role="alert" style="color:#B3261E;font-size:14px">${esc(galat)}</p><button class="btn u">Masuk</button><button type="button" class="btn" data-a="daftar">Belum punya akun? Daftar</button></form></div>`;
