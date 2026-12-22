@@ -69,6 +69,8 @@ position:fixed;inset:0;z-index:999999;background:#fff radial-gradient(900px 500p
 #pa .titik{border-bottom:1px dotted #555;height:25px}
 #pa .ttd{width:100%;margin-top:22px;border:0}#pa .ttd td{width:50%;text-align:center;border:0;vertical-align:top}
 #pa .aksi{white-space:nowrap}
+/* slide */
+#pa .sl{position:relative;width:100%;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;border:1px solid var(--garis);border-radius:10px;font-family:"Trebuchet MS",Arial,sans-serif;line-height:1.2}#pa .sl>div{position:absolute;display:flex;flex-direction:column}#pa .sl>svg{position:absolute;inset:0;width:100%;height:100%}#pa .sl .ed{min-height:1em}
 /* login */
 #pa .masuk{position:absolute;inset:0;overflow:auto;display:grid;place-items:center;padding:24px}#pa .masuk form{width:100%;max-width:400px;padding:30px;display:flex;flex-direction:column;gap:16px}
 /* lapisan */
@@ -93,6 +95,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_VatAfGDFNDT8Fil0Tzm48w_EGlZEiCH";
 // ========================================================
 
 const CDN_SUPABASE = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const CDN_PPTX = 'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js';
 const CDN_DOCX = 'https://cdn.jsdelivr.net/npm/docx@9.5.1/dist/index.iife.js';
 
 const root = document.getElementById('pa');
@@ -195,11 +198,11 @@ function bacaCP(teksCP) {
 const daftarButir = el => el.filter(e => !e.proses).map(e => `${e.elemen}\n${e.butir.map(b => `  [${b.kode}] ${b.t}`).join('\n')}`).join('\n');
 
 // ---------- STATE ----------
-const S = { user: null, menu: 'dasbor', perangkat: [], ringkas: [], docs: [], aktif: null, sekolah: {}, guru: [], kalender: [], sem: 1, rpp: null, kalTahun: null, kalDraf: null, form: null };
+const S = { user: null, menu: 'dasbor', perangkat: [], ringkas: [], docs: [], aktif: null, sekolah: {}, guru: [], kalender: [], sem: 1, rpp: null, slide: null, kalTahun: null, kalDraf: null, form: null };
 const aktif = () => S.perangkat.find(p => p.id === S.aktif);
 const dok = (jenis, sem = 0) => S.docs.find(d => d.jenis === jenis && d.semester === sem);
 const tahunKini = () => { const d = new Date(), y = d.getFullYear() - (d.getMonth() < 5 ? 1 : 0); return `${y}/${y + 1}`; };
-const daftarTahun = () => { const y = +tahunKini().slice(0, 4); return [...new Set([-1, 0, 1, 2].map(i => `${y + i}/${y + i + 1}`).concat(S.perangkat.map(p => p.tahun), S.kalender.map(k => k.tahun)))].sort(); };
+const daftarTahun = () => { const y = +tahunKini().slice(0, 4); return [...new Set([-1, 0, 1, 2].map(i => `${y + i}/${y + i + 1}`).concat(S.kalTahun || [], S.perangkat.map(p => p.tahun), S.kalender.map(k => k.tahun)))].sort(); };
 
 // ---------- LAPISAN DATA ----------
 let sb = null, buatClient = null;
@@ -313,7 +316,7 @@ async function muatSemua() {
 }
 async function pilihPerangkat(id) {
   await simpanTunda();
-  S.aktif = id; S.rpp = null; toko.set('aktif', id);
+  S.aktif = id; S.rpp = null; S.slide = null; toko.set('aktif', id);
   S.docs = id ? await db.list('dokumen', { perangkat_id: id }) : [];
 }
 async function simpanDok(jenis, sem, isi, topik = '', id) {
@@ -405,6 +408,8 @@ const identitas = (p, tambah = []) => ({ t: 'id', rows: [['Satuan Pendidikan', S
 const tandaTangan = p => ({ t: 'ttd', kiri: ['Mengetahui,', `Kepala ${S.sekolah.nama || 'Sekolah'}`, S.sekolah.kepsek || '................................', S.sekolah.nip], kanan: [`${S.sekolah.kota || '....................'}, ..................... ${p.tahun.slice(0, 4)}`, p.jabatan || `Guru ${p.mapel}`, p.penyusun || '................................', p.nip] });
 const LANSKAP = { w: 16838, h: 11906, m: 850 }, POTRET = { w: 11906, h: 16838, m: 1134 }, PANJANG = { w: 18709, h: 12190, m: 567 };
 
+const KOLOM_KKTP = [['s1', 'Perlu Bimbingan', '0–68', 'F8D7CF'], ['s2', 'Cukup', '68–78', W.kuning], ['s3', 'Baik', '79–89', W.muda], ['s4', 'Sangat Baik', '90–100', W.hijau]];
+const kktpLama = d => !d.isi.interval;
 const DOK = {
   atp(p, d) {
     const tp = daftarTP(p, d);
@@ -419,6 +424,19 @@ const DOK = {
       tandaTangan(p)] };
   },
   kktp(p, d) {
+    if (kktpLama(d)) return DOK.kktpLama(p, d);
+    const bab = daftarBab(p), iv = d.isi.interval;
+    return { nama: `KKTP ${p.mapel} Kelas ${p.kelas} Semester ${SEM[d.semester]}`, hal: LANSKAP, uk: 10, blok: [
+      { t: 'jd', v: 'KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)' }, { t: 'sb', v: `KURIKULUM MERDEKA - TAHUN PELAJARAN ${p.tahun}` },
+      { t: 'id', rows: [['Satuan Pendidikan', S.sekolah.nama || '-'], ['Mata Pelajaran', p.mapel], ['Semester', SEM[d.semester]], ['Kelas', ROMAWI[p.kelas]], ['Fase', p.fase], ['Tahun Pelajaran', p.tahun], ['Penyusun', p.penyusun]] },
+      { t: 'tabel', w: [550, 1700, 1900, 2900, 2022, 2022, 2022, 2022], kepala: 2, rows: [
+        [...['No', 'Bab', 'Materi Pokok', 'Deskripsi Capaian Pembelajaran'].map(x => kepala(x, { rs: 2 })), kepala('Interval Nilai', { span: 4, f: W.biru })],
+        KOLOM_KKTP.map(([k, nama, , f], i) => ({ isi: [T(nama, { b: 1 }), T(iv[i], { b: 1, p: `interval.${i}` })], f, al: 'c', vm: 1 })),
+        ...d.isi.rows.map((x, i) => { const b = bab.find(y => y.no === x.bab) || { no: x.bab, judul: '' }; return [sel(String(i + 1), { al: 'c' }), sel(T(babTeks(b), { b: 1 }), { f: W.terang }), sel(T(x.materi, { p: `rows.${i}.materi` })), sel([T(`TP ${x.kode}`, { b: 1 }), T(x.tujuan, { p: `rows.${i}.tujuan` })]), ...KOLOM_KKTP.map(([k]) => sel(T(x[k], { p: `rows.${i}.${k}` })))]; })] },
+      tandaTangan(p)] };
+  },
+  // KKTP format indikator (dibuat sebelum prompt diganti) tetap bisa dibuka dan diunduh
+  kktpLama(p, d) {
     return { nama: `KKTP ${p.mapel} Kelas ${p.kelas} Semester ${SEM[d.semester]}`, hal: LANSKAP, uk: 10, blok: [
       { t: 'jd', v: 'KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)' }, { t: 'sb', v: `SEMESTER ${SEM[d.semester].toUpperCase()} - TAHUN PELAJARAN ${p.tahun}` }, identitas(p, [['Semester', SEM[d.semester]]]),
       { t: 'tabel', w: [700, 3400, 3900, 4700, 2400], kepala: 1, rows: [
@@ -528,7 +546,7 @@ const tandai = (l, i) => l === 'n' ? `${i + 1}. ` : l === 'a' ? `${HURUF[i]}. ` 
 const teks = x => x.l ? strs(x.v).map((t, i) => tandai(x.l, i) + t).join('\n') : str(x.v);
 function htmlBagian(x) {
   const t = esc(teks(x)), st = (x.b ? 'font-weight:700;' : '') + (x.i ? 'font-style:italic;' : '');
-  const isi = x.p ? `<${x.lab || x.num ? 'span' : 'div'} class="ed" contenteditable="true" spellcheck="false" role="textbox" aria-label="Ubah teks" data-p="${x.p}" data-l="${x.l || ''}" data-num="${x.num || ''}" data-ulang="${x.ulang || ''}" style="${st}${x.lab || x.num ? 'display:inline;' : ''}">${t}</${x.lab || x.num ? 'span' : 'div'}>` : `<div style="${st}white-space:pre-wrap">${t}</div>`;
+  const isi = x.p ? `<${x.lab || x.num ? 'span' : 'div'} class="ed" contenteditable="true" spellcheck="false" role="textbox" aria-label="Ubah teks" data-p="${x.p}" data-l="${x.l || ''}" data-num="${x.num || ''}" data-ulang="${x.ulang || ''}" data-baris="${x.baris || ''}" style="${st}${x.lab || x.num ? 'display:inline;' : ''}">${t}</${x.lab || x.num ? 'span' : 'div'}>` : `<div style="${st}white-space:pre-wrap">${t}</div>`;
   if (x.num) return `<div>${esc(x.layar || '')}${isi}${esc(x.akhir || '')}</div>`;
   return x.lab ? `<div style="margin-bottom:4px"><b>${esc(x.lab)}</b> ${isi}</div>` : isi;
 }
@@ -599,9 +617,10 @@ async function buatWord(m) {
     sections: [{ properties: { page: { size: lanskap ? { width: m.hal.h, height: m.hal.w, orientation: D.PageOrientation.LANDSCAPE } : { width: m.hal.w, height: m.hal.h }, margin: { top: m.hal.m, bottom: m.hal.m, left: m.hal.m, right: m.hal.m } } }, children: isi }] });
   return D.Packer.toBlob(doc);
 }
-async function unduh(m) {
-  const blob = await buatWord(m), a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = m.nama.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim() + '.docx';
+const unduh = async m => simpanBerkas(await buatWord(m), m.nama, '.docx');
+function simpanBerkas(blob, nama, akhiran) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = nama.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim() + akhiran;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
@@ -618,11 +637,11 @@ function galatAI(s, m = '') {
   if (s >= 500) return 'Server Gemini sedang sibuk. Coba lagi beberapa saat.';
   return 'Gemini menolak permintaan: ' + m.slice(0, 200);
 }
-async function panggilGemini(prompt) {
+async function panggilGemini(prompt, lampiran) {
   const { kunci, model } = kunciAI();
   for (let n = 0; ; n++) {
     let r, j;
-    try { r = await fetch(`${API}models/${encodeURIComponent(model || MODEL_BAWAAN)}:generateContent`, { method: 'POST', signal: batal?.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': kunci }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }) }); j = await r.json().catch(() => ({})); }
+    try { r = await fetch(`${API}models/${encodeURIComponent(model || MODEL_BAWAAN)}:generateContent`, { method: 'POST', signal: batal?.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': kunci }, body: JSON.stringify({ contents: [{ role: 'user', parts: [...(lampiran ? [{ inlineData: lampiran }] : []), { text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }) }); j = await r.json().catch(() => ({})); }
     catch (e) { if (e.name === 'AbortError') throw new Error('Dibatalkan.'); throw new Error('Tidak dapat menghubungi Gemini. Periksa internet Anda.'); }
     if (r.ok) {
       const c = j.candidates?.[0], t = arr(c?.content?.parts).filter(p => !p.thought).map(p => p.text || '').join('');
@@ -639,12 +658,12 @@ function bacaJSON(t) {
   try { if (a < 0) throw 0; return JSON.parse(t.slice(a, b + 1)); } catch { throw new Error('Jawaban AI bukan format yang diminta. Coba lagi.'); }
 }
 // Minta AI, periksa ketentuan prompt, dan minta perbaikan satu kali bila ada yang dilanggar
-async function mintaAI(judul, prompt, rapikan, manual) {
+async function mintaAI(judul, prompt, rapikan, manual, lampiran) {
   prompt += '\n\nJawab HANYA dengan satu objek JSON valid sesuai bentuk di atas, dalam bahasa Indonesia, tanpa penjelasan dan tanpa Markdown.';
-  if (manual) return dialogManual(judul, prompt, rapikan);
+  if (manual) return dialogManual(judul, prompt, rapikan, lampiran);
   langkah(judul); let p = prompt, hasil = null;
   for (let n = 0; n < 2; n++) {
-    try { const h = rapikan(bacaJSON(await panggilGemini(p))); hasil = h; if (!h.salah.length) return h.isi; p = prompt + '\n\nJawaban sebelumnya melanggar ketentuan berikut; perbaiki semuanya:\n- ' + h.salah.slice(0, 15).join('\n- '); }
+    try { const h = rapikan(bacaJSON(await panggilGemini(p, lampiran))); hasil = h; if (!h.salah.length) return h.isi; p = prompt + '\n\nJawaban sebelumnya melanggar ketentuan berikut; perbaiki semuanya:\n- ' + h.salah.slice(0, 15).join('\n- '); }
     catch (e) { if (/bukan format/.test(e.message) && !n) continue; if (hasil && !/Dibatalkan/.test(e.message)) break; throw e; }
     if (!n) langkah(judul + ' (memeriksa ulang)');
   }
@@ -708,22 +727,238 @@ Bentuk JSON:
     return { isi: { bab1: a.join('\n'), bab2: b.join('\n') }, salah: [] };
   }, manual);
 }
+// ---------- SLIDE PRESENTASI ----------
+const HJ = { tua: '1E4D2B', hijau: '8CCB7E', muda: 'DDF3D0', tipis: 'F6FCF1', kuning: 'FFD84D', krem: 'FFF4C2', putih: 'FFFFFF' };
+const BAGIAN = [['pembuka', 'Pembuka'], ['tujuan', 'Tujuan Pembelajaran'], ['apersepsi', 'Apersepsi'], ['peta', 'Peta Konsep'], ['aktivitas', 'Aktivitas'], ['refleksi', 'Refleksi'], ['penutup', 'Penutup']];
+const emoji = v => str(v).match(/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u)?.[0] || '💡';
+async function buatSlide(p, d, f, manual) {
+  const { rpp, lamp, lkpd, form } = d.isi, kata = t => t.split(/\s+/).length, bersih = t => t.replace(/^\s*(\d+[.)]|[•\-])\s*/, '');
+  const isi = await mintaAI('Menyusun slide presentasi', `Anda adalah seorang ahli desain presentasi dan pendidik profesional. Buatkan isi slide presentasi yang menarik, sistematis, dan mudah dipahami untuk ${konteks(p)}, topik "${form.topik}", berdasarkan materi berikut.
+
+MATERI AJAR:
+"""${lamp.materi_ajar.map(m => `${m.judul}\n${m.isi}`).join('\n\n')}"""
+TUJUAN PEMBELAJARAN: ${rpp.tujuan.join(' | ')}
+LKPD "${lkpd.judul}": ${lkpd.tahap.map(t => `${t.tahap}: ${t.kegiatan.join(' ')}`).join(' | ')}
+
+Ketentuan:
+1. Gunakan bahasa yang sederhana, komunikatif, dan mudah dipahami murid kelas ${p.kelas}. Isi harus bersumber dari materi ajar di atas dan akurat.
+2. Struktur slide: pembuka, tujuan pembelajaran, apersepsi, peta konsep, penjelasan inti (tepat ${f.jumlah} slide), latihan/aktivitas, refleksi/kesimpulan, penutup.
+3. apersepsi: "pengantar" satu kalimat yang mengaitkan materi dengan pengalaman murid; "pertanyaan" berisi ${f.pemantik ? `pertanyaan pemantik ini, ditulis apa adanya: "${f.pemantik}"` : '1–2 pertanyaan pemantik'}.
+4. peta: "pusat" adalah konsep utama (maksimal 4 kata); "cabang" 3–6 konsep, masing-masing dengan 2–3 "anak" (maksimal 5 kata).
+5. inti: pilih "bentuk" yang paling cocok dengan isi tiap slide:
+   - "poin": 3–4 poin penjelasan.
+   - "langkah": 3–5 tahap proses atau urutan, tiap poin ditulis "Nama tahap: penjelasan singkat".
+   - "banding": membandingkan dua hal; isi "kiri" dan "kanan", masing-masing "judul" dan 2–4 "poin". Untuk bentuk ini "poin" dikosongkan.
+   Setiap poin maksimal 15 kata. "contoh" adalah satu contoh nyata yang dekat dengan kehidupan murid, maksimal 18 kata.
+6. aktivitas: 3–4 "langkah" yang mengarahkan murid menyimak dan mengerjakan LKPD di atas; kata LKPD harus disebut.
+7. refleksi: "simpulan" 3 butir dan "pertanyaan" 2 butir. penutup: "pesan" satu kalimat penyemangat.
+8. Setiap slide memiliki ide visual: "emoji" (satu emoji yang relevan dengan isi), "ide" (saran ikon, ilustrasi, diagram, atau gambar modern untuk slide itu), dan "catatan" (1–2 kalimat yang bisa diucapkan guru).
+
+Bentuk JSON:
+{"judul":"judul presentasi yang menarik, maksimal 8 kata","apersepsi":{"pengantar":"","pertanyaan":[""]},"peta":{"pusat":"","cabang":[{"judul":"","anak":["",""]}]},"inti":[{"judul":"","bentuk":"poin","poin":["","",""],"kiri":{"judul":"","poin":[]},"kanan":{"judul":"","poin":[]},"contoh":"","emoji":"","ide":"","catatan":""}],"aktivitas":{"langkah":["","",""]},"refleksi":{"simpulan":["","",""],"pertanyaan":["",""]},"penutup":{"pesan":""},"visual":{${BAGIAN.map(([k]) => `"${k}":{"emoji":"","ide":"","catatan":""}`).join(',')}}}`, j => {
+    const salah = [], b = v => strs(v).map(bersih), vis = v => ({ emoji: emoji(v?.emoji), ide: str(v?.ide), catatan: str(v?.catatan) });
+    const x = { form: f, judul: str(j.judul) || form.topik, sub: `${p.mapel}, Kelas ${ROMAWI[p.kelas].split(' ')[0]}`, nama: f.nama, tujuan: rpp.tujuan, apersepsi: { pengantar: str(j.apersepsi?.pengantar), pertanyaan: f.pemantik ? [f.pemantik] : b(j.apersepsi?.pertanyaan) }, peta: { pusat: str(j.peta?.pusat) || form.topik, cabang: arr(j.peta?.cabang).slice(0, 6).map(c => ({ judul: str(c.judul), anak: b(c.anak).slice(0, 4) })) },
+      inti: arr(j.inti).map(t => { const kol = v => ({ judul: str(v?.judul), poin: b(v?.poin) }), y = { judul: str(t.judul), bentuk: ['poin', 'langkah', 'banding'].includes(t.bentuk) ? t.bentuk : 'poin', poin: b(t.poin), kiri: kol(t.kiri), kanan: kol(t.kanan), contoh: str(t.contoh).replace(/^contoh\s*:\s*/i, ''), ...vis(t) }; if (y.bentuk === 'banding' && (!y.kiri.poin.length || !y.kanan.poin.length)) { y.bentuk = 'poin'; y.poin = y.poin.length ? y.poin : [...y.kiri.poin, ...y.kanan.poin]; } return y; }).filter(t => t.judul && (t.poin.length || t.bentuk === 'banding')),
+      aktivitas: { judul: lkpd.judul, langkah: b(j.aktivitas?.langkah) }, refleksi: { simpulan: b(j.refleksi?.simpulan), pertanyaan: b(j.refleksi?.pertanyaan) }, penutup: { pesan: str(j.penutup?.pesan) || 'Tetap semangat belajar!' }, visual: Object.fromEntries(BAGIAN.map(([k]) => [k, vis(j.visual?.[k])])) };
+    if (!x.inti.length) throw new Error('Jawaban AI bukan format yang diminta: slide penjelasan inti kosong.');
+    if (x.inti.length !== f.jumlah) salah.push(`Slide penjelasan inti harus ${f.jumlah}, bukan ${x.inti.length}.`);
+    if (x.peta.cabang.length < 3) salah.push('Peta konsep minimal 3 cabang.'); if (!x.apersepsi.pertanyaan.length) salah.push('Pertanyaan pemantik belum ada.'); if (!/LKPD/i.test(x.aktivitas.langkah.join(' '))) salah.push('Langkah aktivitas harus mengarahkan murid ke LKPD.'); if (!x.refleksi.simpulan.length) salah.push('Kesimpulan belum ada.');
+    x.inti.forEach((t, i) => { const q = t.bentuk === 'banding' ? [...t.kiri.poin, ...t.kanan.poin] : t.poin; if (t.bentuk !== 'banding' && (q.length < 3 || q.length > 5)) salah.push(`Slide inti ${i + 1} harus berisi 3–5 poin.`); if (q.some(z => kata(z) > 22)) salah.push(`Poin di slide inti ${i + 1} terlalu panjang, maksimal 15 kata.`); });
+    return { isi: x, salah };
+  }, manual);
+  return simpanDok('rpp', d.semester, { ...d.isi, slide: isi }, d.topik, d.id);
+}
+// Ukuran huruf terbesar yang muat di kotak (inci); dipakai sama di layar dan PowerPoint
+function muat(v, w, h, max, min = 12) {
+  const baris = arr(v).flatMap(t => str(t).split('\n'));
+  for (let z = max; z > min; z--) { const per = Math.max(1, Math.floor(w * 72 / (z * .56))); if (baris.reduce((a, t) => a + Math.max(1, Math.ceil(t.length * 1.06 / per)), 0) * z * 1.22 <= h * 72) return z; }
+  return min;
+}
+// Setiap slide = daftar bentuk dan teks dalam inci (13,333 x 7,5)
+function modelSlide(x) {
+  const out = [], K = (k, a, b, w, h, o = {}) => ({ k, x: a, y: b, w, h, ...o }), t = (v, a, b, w, h, o = {}) => K('teks', a, b, w, h, { v, sz: 18, c: HJ.tua, ...o });
+  const garis = (x1, y1, x2, y2, o = {}) => ({ k: 'garis', x1, y1, x2, y2, c: HJ.hijau, ...o });
+  const isiSlide = (judul, path, vis, visPath, el) => out.push({ bg: HJ.tipis, judul, vis, visPath, el: [K('kotak', 0, 0, 13.333, 1.2, { f: HJ.muda }), t(judul, .6, .15, 11, .9, { p: path, b: 1, sz: muat(judul, 10.6, .8, 30, 20), va: 'm', jd: 1 }), K('bulat', 11.95, .2, 1.05, 1.05, { f: HJ.kuning }), t(vis.emoji, 11.95, .2, 1.05, 1.05, { sz: 30, al: 'c', va: 'm' }), ...el] });
+  const kartu = (list, path, a, b, w, h, o = {}) => { const n = list.length || 1, sela = .18, tk = (h - sela * (n - 1)) / n, sz = Math.min(...list.map(v => muat(v, w - 1.35, tk - .15, 24, 13)), 24); return list.flatMap((v, i) => { const y = b + i * (tk + sela), q = Math.min(.6, tk - .1); return [K('tumpul', a, y, w, tk, { f: HJ.putih, g: HJ.hijau }), K('bulat', a + .22, y + (tk - q) / 2, q, q, { f: o.krem ? HJ.muda : HJ.kuning }), t(String(i + 1), a + .22, y + (tk - q) / 2, q, q, { sz: 16, b: 1, al: 'c', va: 'm' }), t(v, a + 1.02, y, w - 1.2, tk, { p: `${path}.${i}`, sz, va: 'm' })]; }); };
+  const V = x.visual;
+  const sampul = (judul, path, bawah, vis, visPath) => out.push({ bg: HJ.muda, judul, vis, visPath, el: [K('bulat', 8.3, -.9, 6.6, 6.6, { f: HJ.kuning }), K('bulat', 9.1, -.1, 5, 5, { f: HJ.krem }), t(vis.emoji, 9.1, .2, 4.4, 4.4, { sz: 130, al: 'c', va: 'm' }), t(judul, .8, 1.5, 7.3, 2.7, { p: path, b: 1, sz: muat(judul, 7, 2.5, 48, 28), va: 'b', jd: 1 }), ...bawah] });
+  sampul(x.judul, 'judul', [t(x.sub, .8, 4.4, 7.3, .6, { p: 'sub', sz: 22, va: 'm' }), K('tumpul', .8, 5.45, 7.3, .85, { f: HJ.putih }), t(x.nama, 1.05, 5.45, 6.8, .85, { p: 'nama', b: 1, sz: muat(x.nama, 6.6, .7, 20, 13), va: 'm' })], V.pembuka, 'visual.pembuka');
+  isiSlide('Tujuan Pembelajaran', null, V.tujuan, 'visual.tujuan', kartu(x.tujuan, 'tujuan', .6, 1.65, 12.1, Math.min(5, x.tujuan.length * 1.7)));
+  const q = x.apersepsi.pertanyaan.join('\n');
+  isiSlide('Apa yang Kamu Ketahui?', null, V.apersepsi, 'visual.apersepsi', [t(x.apersepsi.pengantar, .6, 1.55, 12.1, 1.1, { p: 'apersepsi.pengantar', sz: muat(x.apersepsi.pengantar, 11.8, 1, 22, 14), va: 'm' }), K('tumpul', .6, 2.85, 12.1, 3.7, { f: HJ.kuning }), t(x.apersepsi.pertanyaan, 1.2, 3.05, 10.9, 3.3, { p: 'apersepsi.pertanyaan', baris: 1, b: 1, sz: muat(q, 10.6, 3, 36, 18), al: 'c', va: 'm' })]);
+  { const c = x.peta.cabang, kiri = Math.ceil(c.length / 2), el = [], pos = c.map((_, i) => { const l = i < kiri, n = l ? kiri : c.length - kiri, k = l ? i : i - kiri, h = Math.min(2.2, (5.3 - .25 * (n - 1)) / n), y0 = 1.5 + (5.3 - (h * n + .25 * (n - 1))) / 2; return { l, x: l ? .5 : 8.93, y: y0 + k * (h + .25), h }; });
+    pos.forEach(z => el.push(garis(6.667, 4.15, z.l ? 4.4 : 8.93, z.y + z.h / 2, { tb: 2.5 })));
+    el.push(K('bulat', 5.17, 3.2, 3, 1.9, { f: HJ.kuning }), t(x.peta.pusat, 5.42, 3.35, 2.5, 1.6, { p: 'peta.pusat', b: 1, sz: muat(x.peta.pusat, 2.1, 1.1, 22, 13), al: 'c', va: 'm' }));
+    pos.forEach((z, i) => { const b = c[i], ha = Math.min(.55, z.h * .34); el.push(K('tumpul', z.x, z.y, 3.9, z.h, { f: HJ.putih, g: HJ.hijau }), t(b.judul, z.x + .15, z.y + .05, 3.6, ha, { p: `peta.cabang.${i}.judul`, b: 1, sz: muat(b.judul, 3.5, ha, 18, 12), va: 'm' }), t(b.anak, z.x + .15, z.y + ha + .05, 3.6, z.h - ha - .12, { p: `peta.cabang.${i}.anak`, l: 'b', sz: muat(b.anak, 3.2, z.h - ha - .15, 18, 11) })); });
+    isiSlide('Peta Konsep', null, V.peta, 'visual.peta', el); }
+  x.inti.forEach((s, i) => {
+    const pt = `inti.${i}`, el = [], contoh = (a, b, w, h) => s.contoh ? [K('tumpul', a, b, w, h, { f: HJ.krem }), t(s.contoh, a + .25, b, w - .5, h, { p: pt + '.contoh', lab: 'Contoh:', sz: muat('Contoh: ' + s.contoh, w - .6, h - .15, 18, 12), va: 'm' })] : [];
+    if (s.bentuk === 'banding') [['kiri', .6, HJ.hijau], ['kanan', 6.82, HJ.kuning]].forEach(([k, a, f]) => { const b = s[k], h = s.contoh ? 4 : 5.1; el.push(K('tumpul', a, 1.55, 5.9, h, { f: HJ.putih, g: f }), K('kotak', a + .2, 1.75, 5.5, .7, { f }), t(b.judul, a + .3, 1.75, 5.3, .7, { p: `${pt}.${k}.judul`, b: 1, sz: muat(b.judul, 5, .6, 20, 13), al: 'c', va: 'm' }), t(b.poin, a + .3, 2.6, 5.3, h - 1.2, { p: `${pt}.${k}.poin`, l: 'b', sz: muat(b.poin, 4.8, h - 1.4, 24, 12) })); });
+    else if (s.bentuk === 'langkah') { const n = s.poin.length, sela = .45, w = (12.1 - sela * (n - 1)) / n, h = s.contoh ? 3.3 : 4.3, sz = Math.min(...s.poin.map(v => muat(v.replace(': ', '\n'), w - .4, h - .75, 24, 12))); s.poin.forEach((v, k) => { const a = .6 + k * (w + sela); if (k) el.push(garis(a - sela + .05, 3.7, a - .05, 3.7, { panah: 1, tb: 3 })); el.push(K('tumpul', a, 2.05, w, h, { f: HJ.putih, g: HJ.hijau }), K('bulat', a + w / 2 - .4, 1.6, .8, .8, { f: HJ.kuning }), t(String(k + 1), a + w / 2 - .4, 1.6, .8, .8, { b: 1, sz: 22, al: 'c', va: 'm' }), t(v, a + .15, 2.5, w - .3, h - .55, { p: `${pt}.poin.${k}`, sz, al: 'c', va: 'm' })); }); }
+    else { el.push(...kartu(s.poin, pt + '.poin', .6, 1.55, 8.3, 5.1)); el.push(K('tumpul', 9.2, 1.55, 3.5, 5.1, { f: HJ.krem }), t(s.emoji, 9.2, 1.7, 3.5, s.contoh ? 2.5 : 4.8, { sz: 96, al: 'c', va: 'm' })); if (s.contoh) el.push(t(s.contoh, 9.4, 4.2, 3.1, 2.3, { p: pt + '.contoh', lab: 'Contoh:', sz: muat('Contoh: ' + s.contoh, 2.9, 2.2, 18, 12), al: 'c' })); }
+    if (s.bentuk !== 'poin') el.push(...contoh(.6, 5.8, 12.12, .95));
+    isiSlide(s.judul, pt + '.judul', s, pt, el);
+  });
+  isiSlide('Ayo Kerjakan LKPD', null, V.aktivitas, 'visual.aktivitas', [K('tumpul', .6, 1.55, 12.1, .85, { f: HJ.kuning }), t(x.aktivitas.judul, .9, 1.55, 11.5, .85, { p: 'aktivitas.judul', b: 1, sz: muat(x.aktivitas.judul, 11.2, .7, 22, 14), al: 'c', va: 'm' }), ...kartu(x.aktivitas.langkah, 'aktivitas.langkah', .6, 2.65, 12.1, 4.05, { krem: 1 })]);
+  isiSlide('Refleksi dan Kesimpulan', null, V.refleksi, 'visual.refleksi', [['simpulan', 'Yang kita pelajari', .6, HJ.muda], ['pertanyaan', 'Coba renungkan', 6.82, HJ.krem]].flatMap(([k, n, a, f]) => [K('tumpul', a, 1.55, 5.9, 5.1, { f }), t(n, a + .3, 1.7, 5.3, .6, { b: 1, sz: 22, va: 'm' }), t(x.refleksi[k], a + .3, 2.45, 5.3, 4, { p: 'refleksi.' + k, l: 'b', sz: muat(x.refleksi[k], 4.8, 3.7, 26, 13) })]));
+  sampul('Terima Kasih', null, [t(x.penutup.pesan, .8, 4.4, 7.3, 1.4, { p: 'penutup.pesan', sz: muat(x.penutup.pesan, 7, 1.3, 24, 15) })], V.penutup, 'visual.penutup');
+  out.forEach((o, i) => { if (i && i < out.length - 1) o.el.push(t(String(i + 1), 12.2, 6.95, .7, .4, { sz: 12, al: 'r', va: 'm' })); });
+  return out;
+}
+function htmlSlide(o) {
+  const X = v => (v / 13.333 * 100).toFixed(3) + '%', Y = v => (v / 7.5 * 100).toFixed(3) + '%';
+  return `<div class="sl" style="background:#${o.bg}">${o.el.map(e => {
+    if (e.k === 'garis') return `<svg viewBox="0 0 1333.3 750" preserveAspectRatio="none" aria-hidden="true"><line x1="${e.x1 * 100}" y1="${e.y1 * 100}" x2="${e.x2 * 100}" y2="${e.y2 * 100}" stroke="#${e.c}" stroke-width="${(e.tb || 2) * 1.4}"/>${e.panah ? `<path d="M${e.x2 * 100 - 12} ${e.y2 * 100 - 10}L${e.x2 * 100} ${e.y2 * 100}L${e.x2 * 100 - 12} ${e.y2 * 100 + 10}" stroke="#${e.c}" stroke-width="4" fill="none"/>` : ''}</svg>`;
+    const st = `left:${X(e.x)};top:${Y(e.y)};width:${X(e.w)};height:${Y(e.h)};`;
+    if (e.k !== 'teks') return `<div style="${st}background:#${e.f};${e.g ? `border:.18cqw solid #${e.g};` : ''}border-radius:${e.k === 'bulat' ? '50%' : e.k === 'tumpul' ? '1cqw' : 0}"></div>`;
+    const v = e.baris ? { v: arr(e.v).join('\n') } : { v: e.v, l: e.l };
+    return `<div style="${st}font-size:${(e.sz / 9.6).toFixed(3)}cqw;color:#${e.c};text-align:${{ c: 'center', r: 'right' }[e.al] || 'left'};justify-content:${{ m: 'center', b: 'flex-end' }[e.va] || 'flex-start'}">${htmlBagian({ ...v, p: e.p && `slide.${e.p}`, b: e.b, lab: e.lab, ulang: 1, baris: e.baris })}</div>`;
+  }).join('')}</div>`;
+}
+let pptxSiap;
+const muatPptx = () => pptxSiap ||= window.PptxGenJS ? Promise.resolve(window.PptxGenJS) : new Promise((ok, no) => { const e = document.createElement('script'); e.src = CDN_PPTX; e.onload = () => ok(window.PptxGenJS); e.onerror = () => { pptxSiap = null; no(new Error('Pustaka PowerPoint gagal dimuat. Periksa internet, lalu coba lagi.')); }; document.head.appendChild(e); });
+async function buatPptx(x) {
+  const P = await muatPptx(), pp = new P(), F = 'Trebuchet MS';
+  pp.defineLayout({ name: 'LEBAR', width: 13.333, height: 7.5 }); pp.layout = 'LEBAR'; pp.title = x.judul; pp.author = x.nama;
+  const slide = modelSlide(x), kotakJudul = {};
+  slide.forEach((o, i) => { const j = o.el.find(e => e.jd); kotakJudul[i] = `M${i}`; pp.defineSlideMaster({ title: `M${i}`, background: { color: o.bg }, objects: [{ placeholder: { options: { name: 'judul', type: 'title', x: j.x, y: j.y, w: j.w, h: j.h, margin: 0, fontFace: F, fontSize: j.sz, bold: true, color: j.c, align: 'left', valign: j.va === 'b' ? 'bottom' : 'middle' }, text: '' } }] }); });
+  slide.forEach((o, i) => {
+    const s = pp.addSlide({ masterName: kotakJudul[i] });
+    for (const e of o.el) {
+      if (e.k === 'garis') { s.addShape('line', { x: Math.min(e.x1, e.x2), y: Math.min(e.y1, e.y2), w: Math.abs(e.x2 - e.x1), h: Math.abs(e.y2 - e.y1), flipV: (e.x2 - e.x1) * (e.y2 - e.y1) < 0, line: { color: e.c, width: e.tb || 2, ...(e.panah && { endArrowType: 'triangle' }) } }); continue; }
+      if (e.k !== 'teks') { s.addShape({ bulat: 'ellipse', tumpul: 'roundRect', kotak: 'rect' }[e.k], { x: e.x, y: e.y, w: e.w, h: e.h, fill: { color: e.f }, ...(e.g && { line: { color: e.g, width: 1.5 } }), ...(e.k === 'tumpul' && { rectRadius: .12 }) }); continue; }
+      if (e.jd) { s.addText(str(e.v), { placeholder: 'judul' }); continue; }
+      const o2 = { x: e.x, y: e.y, w: e.w, h: e.h, margin: 0, fontFace: F, fontSize: e.sz, bold: !!e.b, color: e.c, align: { c: 'center', r: 'right' }[e.al] || 'left', valign: { m: 'middle', b: 'bottom' }[e.va] || 'top' };
+      const isi = e.l || e.baris ? strs(e.v).map((v, k, a) => ({ text: v, options: { ...(e.l && { bullet: { indent: Math.round(e.sz * .9) } }), paraSpaceAfter: 4, breakLine: k < a.length - 1 } })) : e.lab ? [{ text: e.lab + ' ', options: { bold: true } }, { text: str(e.v) }] : str(e.v);
+      if (isi.length) s.addText(isi, o2);
+    }
+    s.addNotes([o.vis.catatan, o.vis.ide && `Ide visual: ${o.vis.ide}`].filter(Boolean).join('\n\n') || ' ');
+  });
+  return pp.write({ outputType: 'blob' });
+}
+const promptNotebook = (p, d, f) => `Anda adalah seorang ahli desain presentasi dan pendidik profesional. Buatkan format slide presentasi yang menarik, sistematis, dan mudah dipahami berdasarkan materi yang tersedia di NotebookLM.
+
+Ketentuan:
+- Gunakan struktur slide yang jelas dan runtut
+- Setiap slide berisi: judul + materi
+- Gunakan bahasa yang sederhana, komunikatif, dan mudah dipahami siswa
+- Sertakan ide visual untuk setiap slide (ikon, ilustrasi, diagram, atau gambar yang relevan modern)
+- Desain warna slide hijau muda kombinasi kuning
+
+Struktur slide yang dihasilkan:
+1. Slide pembuka (judul: ${d.topik}, nama: ${f.nama})
+2. Tujuan Pembelajaran (tujuan pembelajaran yaitu ${d.isi.rpp.tujuan.join(' ')})
+3. Apersepsi / pengantar (Pertanyaan Pemantik ${f.pemantik ? `yaitu ${f.pemantik}` : 'yang sesuai dengan materi'})
+4. Peta konsep materi
+5. Penjelasan inti (dibagi beberapa slide)
+6. Latihan / aktivitas interaktif (berisi instruksi untuk menyimak di LKPD)
+7. Refleksi / kesimpulan
+8. Penutup
+
+Gunakan gaya desain modern, clean, dan edukatif.`;
+
+// ---------- MEMBACA KALENDER PENDIDIKAN ----------
+// AI hanya menyalin tanggal dari berkas; pekan efektif dihitung di sini.
+const HARI = 864e5, tgl = t => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(t).trim()); if (!m) return null; const d = Date.UTC(+m[1], m[2] - 1, +m[3]); return new Date(d).toISOString().slice(0, 10) === m[0] ? d : null; };
+const tglTeks = (a, b) => { const f = d => new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); return a === b ? f(a) : `${f(a)} – ${f(b)}`; };
+async function bacaKaldik(tahun, lampiran, manual) {
+  const [y1, y2] = tahun.split('/');
+  return mintaAI('Membaca kalender pendidikan', `Berkas terlampir adalah Kalender Pendidikan (Kaldik) sekolah di Indonesia. Salin semua agenda bertanggal di dalamnya, dari Juli sampai Juni. Tahun pelajaran yang diharapkan ${tahun}, tetapi tulis tahun yang benar-benar tertera di berkas.
+
+Ketentuan:
+1. Hanya salin yang tertulis atau ditandai di berkas, termasuk keterangan warna dan kode pada kotak tanggal. Jangan menambah hari libur dari pengetahuan sendiri.
+2. Tanggal ditulis YYYY-MM-DD. Agenda satu hari memakai tanggal mulai dan selesai yang sama. Juli–Desember memakai tahun pertama, Januari–Juni memakai tahun kedua.
+3. "jenis" diisi salah satu:
+   - "libur": hari libur nasional, cuti bersama, libur semester, libur puasa atau hari raya, dan hari tanpa pembelajaran lainnya (misalnya pengolahan rapor, class meeting).
+   - "mpls": masa pengenalan lingkungan sekolah.
+   - "asts": asesmen atau penilaian tengah semester.
+   - "asas": asesmen atau penilaian akhir semester atau akhir tahun.
+   - "kegiatan": agenda yang tidak menghentikan pembelajaran (misalnya upacara, pembagian rapor satu hari di luar libur).
+4. "masuk" berisi hari pertama masuk sekolah dan hari terakhir sebelum libur semester, untuk tiap semester. Kosongkan ("") bila tidak tertera.
+5. Bila tanggal tidak terbaca jelas, jangan ditebak. Tulis nama agendanya di "ragu".
+
+Bentuk JSON:
+{"tahun":"${tahun}","masuk":{"ganjil":{"mulai":"${y1}-07-13","selesai":""},"genap":{"mulai":"","selesai":"${y2}-06-18"}},"agenda":[{"nama":"","mulai":"","selesai":"","jenis":"libur"}],"ragu":[""]}
+Tanggal pada contoh bentuk di atas hanya contoh; ganti dengan isi berkas.`, j => {
+    const salah = [], th = /^(\d{4})\s*\/\s*(\d{4})$/.exec(str(j.tahun).trim()), t = th && +th[2] === +th[1] + 1 ? `${th[1]}/${th[2]}` : tahun, y = +t.slice(0, 4), a0 = Date.UTC(y, 6, 1), a1 = Date.UTC(y + 1, 5, 30);
+    const sah = v => { const d = tgl(v); return d != null && d >= a0 && d <= a1 ? d : null; }, ragu = strs(j.ragu), agenda = [];
+    for (const x of arr(j.agenda)) {
+      const nama = str(x.nama).trim(), a = sah(x.mulai), b = sah(x.selesai || x.mulai); if (!nama) continue;
+      if (a == null || b == null || b < a) { salah.push(`Tanggal agenda "${nama}" tidak sah atau di luar tahun pelajaran ${t}.`); ragu.push(nama); continue; }
+      agenda.push({ nama, a, b, jenis: ['libur', 'mpls', 'asts', 'asas', 'kegiatan'].includes(x.jenis) ? x.jenis : 'kegiatan' });
+    }
+    if (!agenda.length) throw new Error('Tidak ada agenda bertanggal yang terbaca. Pastikan berkasnya Kalender Pendidikan dan tulisannya jelas.');
+    const m = j.masuk || {}, masuk = Object.fromEntries([[1, 'ganjil', 0], [2, 'genap', 1]].map(([s, k, d]) => { const lo = d ? Date.UTC(y + 1, 0, 1) : a0, hi = d ? a1 : Date.UTC(y, 11, 31), q = v => { const z = sah(v); return z != null && z >= lo && z <= hi ? z : null; }; let mulai = q(m[k]?.mulai), selesai = q(m[k]?.selesai); if (mulai != null && selesai != null && selesai <= mulai) mulai = selesai = null; return [s, { mulai, selesai }]; }));
+    return { isi: { tahun: t, masuk, agenda: agenda.sort((p, q) => p.a - q.a), ragu: [...new Set(ragu)] }, salah };
+  }, manual, lampiran);
+}
+// Pekan (Senin–Jumat) masuk ke bulan tempat hari Kamisnya berada, sehingga tiap pekan dihitung tepat satu kali
+function pekanBulan(tahun, sem) {
+  const y = +tahun.slice(0, 4) + (sem === 2 ? 1 : 0), m0 = sem === 1 ? 6 : 0, out = [];
+  for (let m = 0; m < 6; m++) { let w = 0; for (let d = Date.UTC(y, m0 + m, 1); new Date(d).getUTCMonth() === m0 + m; d += HARI) if (new Date(d).getUTCDay() === 4) out.push({ m, w: ++w, senin: d - 3 * HARI }); }
+  return out;
+}
+function kalenderDariKaldik(baca, minHari) {
+  const hasil = { baca, minHari };
+  baca.agenda.forEach(x => x.efek = []);
+  for (const sem of [1, 2]) {
+    const { mulai, selesai } = baca.masuk[sem], ujung = [];
+    if (mulai != null) ujung.push({ nama: sem === 1 ? 'Libur Akhir Tahun Pelajaran & Persiapan Tahun Ajaran Baru' : 'Libur Semester Ganjil', a: 0, b: mulai - HARI, jenis: 'libur' });
+    if (selesai != null) ujung.push({ nama: sem === 1 ? 'Libur Akhir Semester Ganjil' : 'Libur Akhir Tahun Pelajaran', a: selesai + HARI, b: 9e15, jenis: 'libur' });
+    const urut = ['libur', 'asas', 'asts', 'mpls'], semua = [...baca.agenda.filter(x => x.jenis !== 'kegiatan').sort((p, q) => urut.indexOf(p.jenis) - urut.indexOf(q.jenis) || (q.b - q.a) - (p.b - p.a)), ...ujung];
+    const pekan = pekanBulan(baca.tahun, sem), jml = [0, 0, 0, 0, 0, 0]; pekan.forEach(x => jml[x.m]++);
+    const milik = pekan.map(x => {
+      const n = new Map(); let biasa = 0, mpls = 0;
+      for (let h = 0; h < 5; h++) { const d = x.senin + h * HARI, e = semua.find(z => d >= z.a && d <= z.b); if (!e) continue; n.set(e, (n.get(e) || 0) + 1); e.jenis === 'mpls' ? mpls++ : biasa++; }
+      const terbanyak = f => [...n].filter(([e]) => f(e)).sort((p, q) => q[1] - p[1])[0]?.[0];
+      return biasa >= minHari ? terbanyak(e => e.jenis !== 'mpls') : mpls && biasa + mpls >= minHari ? terbanyak(e => e.jenis === 'mpls') : null;
+    });
+    const agenda = [];
+    for (let i = 0; i < pekan.length; i++) if (milik[i]) {
+      const e = milik[i]; let k = i; while (milik[k + 1] === e) k++;
+      const nama1 = e.nama.toUpperCase(), label = { mpls: 'MPLS', asts: 'ASTS', asas: 'ASESMEN' }[e.jenis] || (/PERSIAPAN ASESMEN/.test(nama1) ? 'PERSIAPAN' : 'LIBUR');
+      agenda.push(ag(e.jenis, e.nama, label, pekan[i].m, pekan[i].w, pekan[k].m, pekan[k].w, e.b > 9e14 || !e.a ? KET : tglTeks(e.a, e.b)));
+      for (let q = i; q <= k; q++) e.efek?.push(`${BULAN[sem][pekan[q].m]} pekan ${pekan[q].w}`); i = k;
+    }
+    hasil[sem] = { pekan: jml, agenda };
+  }
+  return hasil;
+}
+const JENIS_BERKAS = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+const bacaBerkas = f => new Promise((ok, no) => {
+  const mimeType = JENIS_BERKAS[f.name.split('.').pop().toLowerCase()];
+  if (!mimeType) return no(new Error('Gunakan berkas PDF, JPG, PNG, atau WEBP. Berkas Word atau Excel bisa disimpan sebagai PDF dulu.'));
+  if (f.size > 14e6) return no(new Error('Berkas lebih dari 14 MB. Kecilkan dulu atau unggah halaman kalendernya saja.'));
+  const r = new FileReader(); r.onload = () => ok({ mimeType, data: r.result.split(',')[1] }); r.onerror = () => no(new Error('Berkas tidak bisa dibaca.')); r.readAsDataURL(f);
+});
+
 async function buatKKTP(p, sem, manual) {
   const tp = daftarTP(p).filter(t => t.sem === sem);
   if (!tp.length) throw new Error(`Belum ada tujuan pembelajaran di semester ${SEM[sem]}.`);
-  const rows = await mintaAI(`Menyusun KKTP semester ${SEM[sem]}`, `Susun indikator untuk tabel KKTP (Kriteria Ketercapaian Tujuan Pembelajaran) ${konteks(p)}, semester ${SEM[sem]}.
-Jabarkan setiap tujuan pembelajaran menjadi 4 hingga 5 indikator ketercapaian yang lebih spesifik, terukur, dan dapat diamati. Indikator diawali kata kerja operasional dan tidak mengulang bunyi tujuan.
+  const rows = await mintaAI(`Menyusun KKTP semester ${SEM[sem]}`, `Buatkan isi tabel KKTP (Kriteria Ketercapaian Tujuan Pembelajaran) untuk ${konteks(p)}, semester ${SEM[sem]}. KKTP ini disusun berdasarkan daftar tujuan pembelajaran berikut (kode: tujuan | materi pokok):
+${tp.map(t => `${t.kode}: ${t.tujuan} | ${t.materi}`).join('\n')}
 
-Daftar tujuan pembelajaran (kode: tujuan):
-${tp.map(t => `${t.kode}: ${t.tujuan}`).join('\n')}
+Tabel memuat kolom nomor, bab, materi pokok, deskripsi capaian pembelajaran, dan interval nilai. Aplikasi sudah mengisi empat kolom pertama; tugas Anda mengisi interval nilai, yang dirinci ke dalam empat kategori:
+${KOLOM_KKTP.map(([k, n, v]) => `- "${k}": ${n} (${v})`).join('\n')}
+
+Ketentuan:
+1. Setiap kategori dituliskan deskripsinya masing-masing untuk SETIAP tujuan pembelajaran.
+2. Deskripsi menyebut kemampuan yang dapat diamati pada tujuan itu dan materinya, bukan kalimat umum yang bisa dipakai untuk semua tujuan.
+3. Keempat deskripsi bertingkat jelas: dari belum mampu tanpa bantuan (s1), mampu sebagian (s2), mampu dengan tepat (s3), sampai melampaui dengan mandiri, lengkap, atau disertai alasan (s4).
+4. Tiap deskripsi satu kalimat, 10–25 kata, diawali "Murid". Jangan menulis angka nilai di dalam deskripsi.
+5. Jangan mengubah tujuan pembelajaran.
 
 Bentuk JSON (satu entri untuk setiap kode, kode ditulis persis):
-{"rows":[{"kode":"${tp[0].kode}","indikator":["...","..."]}]}`, j => {
-    const salah = [], isi = tp.map(t => { const ind = strs(arr(j.rows).find(r => str(r.kode).trim() === t.kode)?.indikator); if (ind.length < 3) salah.push(`TP ${t.kode} baru memiliki ${ind.length} indikator, minimal 4.`); return { kode: t.kode, elemen: t.elemen, cp: t.cp, tujuan: t.tujuan, indikator: ind, min: Math.max(1, Math.ceil(ind.length * .6)) }; });
-    if (isi.every(r => !r.indikator.length)) throw new Error('Jawaban AI bukan format yang diminta: indikator kosong.');
+{"rows":[{"kode":"${tp[0].kode}","s1":"Murid ...","s2":"Murid ...","s3":"Murid ...","s4":"Murid ..."}]}`, j => {
+    const salah = [], isi = tp.map(t => {
+      const x = arr(j.rows).find(y => str(y.kode).trim() === t.kode) || {}, d = Object.fromEntries(KOLOM_KKTP.map(([k]) => [k, str(x[k]).trim()])), v = Object.values(d);
+      if (v.some(z => !z)) salah.push(`Deskripsi interval TP ${t.kode} belum lengkap 4 kategori.`); else if (new Set(v.map(z => z.toLowerCase())).size < 4) salah.push(`Deskripsi TP ${t.kode} harus berbeda di setiap kategori.`);
+      return { kode: t.kode, bab: t.bab.no, materi: t.materi, tujuan: t.tujuan, ...d };
+    });
+    if (isi.every(x => !x.s1 && !x.s4)) throw new Error('Jawaban AI bukan format yang diminta: deskripsi interval kosong.');
     return { isi, salah };
   }, manual);
-  return simpanDok('kktp', sem, { rows, sidik: sidikTP(tp) });
+  return simpanDok('kktp', sem, { rows, interval: KOLOM_KKTP.map(k => k[2]), sidik: sidikTP(tp) });
 }
 async function buatRPP(p, form, manual, id) {
   const inti = form.jp * form.menit - form.awal - form.penutup, dasar = `${konteks(p)}, semester ${SEM[form.sem]}, topik "${form.topik}", alokasi waktu ${form.jp} x ${form.menit} menit`;
@@ -813,8 +1048,8 @@ async function denganProses(judul, fn) {
   $('#batalAI').onclick = () => batal.abort();
   try { return await fn(); } finally { e.remove(); batal = null; }
 }
-const dialogManual = (judul, prompt, rapikan) => new Promise((ok, no) => {
-  const e = tirai(`<h2>${esc(judul)}</h2><p>1. Salin perintah ini, lalu tempel ke Gemini, ChatGPT, atau Claude.</p><textarea readonly rows="4" style="min-height:90px" id="mPrompt" aria-label="Perintah untuk AI"></textarea><button class="btn" id="mSalin">Salin perintah</button><label>2. Tempel seluruh jawabannya di sini<textarea id="mJawab"></textarea></label><p id="mGalat" style="color:#B3261E" role="alert"></p><div class="baris" style="justify-content:flex-end"><button class="btn" id="mBatal">Batal</button><button class="btn u" id="mLanjut">Lanjutkan</button></div>`);
+const dialogManual = (judul, prompt, rapikan, lampiran) => new Promise((ok, no) => {
+  const e = tirai(`<h2>${esc(judul)}</h2><p>1. Salin perintah ini, lalu tempel ke Gemini, ChatGPT, atau Claude.${lampiran ? ' <b>Lampirkan juga berkas kalendernya di sana.</b>' : ''}</p><textarea readonly rows="4" style="min-height:90px" id="mPrompt" aria-label="Perintah untuk AI"></textarea><button class="btn" id="mSalin">Salin perintah</button><label>2. Tempel seluruh jawabannya di sini<textarea id="mJawab"></textarea></label><p id="mGalat" style="color:#B3261E" role="alert"></p><div class="baris" style="justify-content:flex-end"><button class="btn" id="mBatal">Batal</button><button class="btn u" id="mLanjut">Lanjutkan</button></div>`);
   $('#mPrompt').value = prompt;
   $('#mSalin').onclick = async () => { const t = $('#mPrompt'); try { await navigator.clipboard.writeText(prompt); } catch { t.select(); document.execCommand('copy'); } $('#mSalin').textContent = 'Tersalin'; };
   $('#mBatal').onclick = () => { e.remove(); no(new Error('Dibatalkan.')); };
@@ -823,8 +1058,8 @@ const dialogManual = (judul, prompt, rapikan) => new Promise((ok, no) => {
 });
 
 const I = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-const IK = { dasbor: I('<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>'), data: I('<path d="M5 4h11l3 3v13H5z"/><path d="M9 9h6M9 13h6M9 17h3"/>'), atp: I('<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H15a3 3 0 010 6H9a3 3 0 000 6h6.5"/>'), kktp: I('<path d="M4 6l2 2 3-4M4 16l2 2 3-4M13 6h7M13 16h7"/>'), prota: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>'), prosem: I('<path d="M4 6h5M9 12h5M14 18h6M4 3v18M20 3v18"/>'), rpp: I('<path d="M12 6c-2-2-5-2-8-1.500v14c3-.5 6-.5 8 1.500 2-2 5-2 8-1.500v-14C17 4 14 4 12 6zM12 6v14"/>'), atur: I('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100"/>'), guru: I('<circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-3.500 2.700-6 6-6s6 2.500 6 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2 .8 3 2.800 3 5.500"/>'), sekolah: I('<path d="M4 20V9l8-5 8 5v11zM4 20h16M10 20v-5h4v5M9 11h.01M15 11h.01"/>'), kalender: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/>'), lain: I('<path d="M4 7h16M4 12h16M4 17h16"/>'), keluar: I('<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>') };
-const MENU = [['dasbor', 'Dasbor'], ['data', 'Data Perangkat'], ['atp', 'CP–ATP'], ['kktp', 'KKTP'], ['prota', 'PROTA'], ['prosem', 'PROSEM'], ['rpp', 'RPP + LKPD'], ['atur', 'Pengaturan']], MENU_ADMIN = [['guru', 'Kelola Guru'], ['sekolah', 'Data Sekolah'], ['kalender', 'Kalender Pekan']];
+const IK = { dasbor: I('<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>'), data: I('<path d="M5 4h11l3 3v13H5z"/><path d="M9 9h6M9 13h6M9 17h3"/>'), atp: I('<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H15a3 3 0 010 6H9a3 3 0 000 6h6.5"/>'), kktp: I('<path d="M4 6l2 2 3-4M4 16l2 2 3-4M13 6h7M13 16h7"/>'), prota: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>'), prosem: I('<path d="M4 6h5M9 12h5M14 18h6M4 3v18M20 3v18"/>'), rpp: I('<path d="M12 6c-2-2-5-2-8-1.500v14c3-.5 6-.5 8 1.500 2-2 5-2 8-1.500v-14C17 4 14 4 12 6zM12 6v14"/>'), slide: I('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8M10 8l4 2-4 2z"/>'), atur: I('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100"/>'), guru: I('<circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-3.500 2.700-6 6-6s6 2.500 6 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2 .8 3 2.800 3 5.500"/>'), sekolah: I('<path d="M4 20V9l8-5 8 5v11zM4 20h16M10 20v-5h4v5M9 11h.01M15 11h.01"/>'), kalender: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/>'), lain: I('<path d="M4 7h16M4 12h16M4 17h16"/>'), keluar: I('<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>') };
+const MENU = [['dasbor', 'Dasbor'], ['data', 'Data Perangkat'], ['atp', 'CP–ATP'], ['kktp', 'KKTP'], ['prota', 'PROTA'], ['prosem', 'PROSEM'], ['rpp', 'RPP + LKPD'], ['slide', 'Slide Presentasi'], ['atur', 'Pengaturan']], MENU_ADMIN = [['guru', 'Kelola Guru'], ['sekolah', 'Data Sekolah'], ['kalender', 'Kalender Pekan']];
 const menuSaya = () => [...MENU, ...(S.user.role === 'admin' ? MENU_ADMIN : [])];
 const tombolNav = ([k, t]) => `<button class="nav ${S.menu === k ? 'on' : ''}" ${S.menu === k ? 'aria-current="page"' : ''} data-a="menu" data-x="${k}">${IK[k]}${t}</button>`;
 const labelP = p => `${p.mapel} · Kelas ${p.kelas} · ${p.tahun}`;
@@ -833,7 +1068,7 @@ const kosong = (j, t, b = '') => `<section class="kaca kosong"><h2>${j}</h2><p>$
 function gambar(jagaGulir) {
   const g = jagaGulir ? $('.isi')?.scrollTop : 0;
   if (!S.user) return gambarLogin();
-  const p = aktif(), pakai = ['atp', 'kktp', 'prota', 'prosem', 'rpp'].includes(S.menu);
+  const p = aktif(), pakai = ['atp', 'kktp', 'prota', 'prosem', 'rpp', 'slide'].includes(S.menu);
   root.innerHTML = `<nav class="sisi kaca" aria-label="Menu utama"><div class="merek">${IK.prosem}Perangkat Ajar</div>${MENU.map(tombolNav).join('')}${S.user.role === 'admin' ? `<div class="grup">Khusus Admin</div>${MENU_ADMIN.map(tombolNav).join('')}` : ''}<div style="flex:1;min-height:14px"></div><div class="redup" style="padding:0 12px 6px;overflow-wrap:anywhere">${esc(S.user.nama)}</div><button class="nav" data-a="keluar">${IK.keluar}Keluar</button></nav>
   <main class="isi"><div class="lebar">${IS_PREVIEW ? '<div class="pv">Mode Preview Aktif. Data hanya tersimpan sementara di browser ini.</div>' : ''}
   ${pakai && S.perangkat.length ? `<div class="pilih kaca"><label for="pilihP" class="redup" style="font-weight:400">Perangkat</label><select id="pilihP" data-c="pilihP">${S.perangkat.map(x => `<option value="${x.id}" ${x.id === S.aktif ? 'selected' : ''}>${esc(labelP(x))}${S.user.role === 'admin' ? ' · ' + esc(x.penyusun) : ''}</option>`).join('')}</select></div>` : ''}
@@ -897,13 +1132,13 @@ const HAL = {
     const d = dok('kktp', S.sem), basi = d && d.isi.sidik !== sidikTP(daftarTP(p), S.sem);
     const tab = `<div class="tab" role="group" aria-label="Semester" style="align-self:start">${[1, 2].map(s => `<button class="${S.sem === s ? 'on' : ''}" data-a="sem" data-x="${s}">Semester ${SEM[s]}</button>`).join('')}</div>`;
     if (!dok('atp')) return kepalaDok('KKTP', '', '') + kosong('Buat ATP dulu', 'KKTP disusun dari tujuan pembelajaran di ATP.', '<button class="btn u" data-a="menu" data-x="atp">Ke CP–ATP</button>');
-    return kepalaDok('KKTP', 'Indikator tiap tujuan dan batas minimal ketercapaiannya.', tombolBuat('buatKKTP', d) + (d ? tombolUnduh('kktp', S.sem) : '')) + tab + (basi ? '<div class="awas">ATP sudah berubah sejak KKTP ini dibuat. Buat ulang agar isinya sama.</div>' : '') + (d ? EDIT + htmlDok(DOK.kktp(p, d)) : kosong(`KKTP semester ${SEM[S.sem]} belum dibuat`, 'AI menjabarkan indikator; persentase minimal dihitung otomatis dan bisa Anda ubah.'));
+    return kepalaDok('KKTP', 'Deskripsi ketercapaian tiap tujuan dalam empat interval nilai.', tombolBuat('buatKKTP', d) + (d ? tombolUnduh('kktp', S.sem) : '')) + tab + (d && kktpLama(d) ? '<div class="awas">KKTP ini memakai format lama (indikator dan persentase). Buat ulang untuk memakai format interval nilai.</div>' : '') + (basi ? '<div class="awas">ATP sudah berubah sejak KKTP ini dibuat. Buat ulang agar isinya sama.</div>' : '') + (d ? EDIT + htmlDok(DOK.kktp(p, d)) : kosong(`KKTP semester ${SEM[S.sem]} belum dibuat`, 'AI menulis deskripsi Perlu Bimbingan, Cukup, Baik, dan Sangat Baik untuk setiap tujuan.'));
   },
   prota(p) { return halProta(p, 'prota'); },
   prosem(p) { return halProta(p, 'prosem'); },
   rpp(p) {
     const list = S.docs.filter(d => d.jenis === 'rpp'), d = list.find(x => x.id === S.rpp);
-    if (d) return `<div><button class="btn k" data-a="rppTutup">← Semua RPP</button></div>` + kepalaDok('RPP + LKPD', esc(d.topik), `<button class="btn h" data-a="rppHapus" data-x="${d.id}">Hapus</button>` + tombolUnduh('rpp')) + EDIT + htmlDok(DOK.rpp(p, d));
+    if (d) return `<div><button class="btn k" data-a="rppTutup">← Semua RPP</button></div>` + kepalaDok('RPP + LKPD', esc(d.topik), `<button class="btn h" data-a="rppHapus" data-x="${d.id}">Hapus</button><button class="btn" data-a="slideBuka" data-x="${d.id}">${d.isi.slide ? 'Buka slide' : 'Buat slide'}</button>` + tombolUnduh('rpp')) + EDIT + htmlDok(DOK.rpp(p, d));
     const tp = daftarTP(p); if (!tp.length) return kepalaDok('RPP + LKPD', '', '') + kosong('Buat ATP dulu', 'Topik dan tujuan RPP diambil dari ATP.', '<button class="btn u" data-a="menu" data-x="atp">Ke CP–ATP</button>');
     const t0 = tp[0], jp = Math.min(2, p.jp), [aw, pn] = bagiWaktu(jp * p.menit);
     return kepalaDok('RPP + LKPD', 'Satu pertemuan lengkap dengan asesmen, rubrik, materi ajar, dan LKPD.', '') + `<form id="fRPP" class="kaca kotak grid"><label class="s12">Tujuan pembelajaran dari ATP<select name="tp" data-c="rppTP">${tp.map((t, i) => `<option value="${i}">${t.kode} ${esc(t.materi)} (${SEM[t.sem]})</option>`).join('')}</select><span class="bantu" id="rppTujuan">${esc(t0.tujuan)}</span></label>
@@ -911,6 +1146,14 @@ const HAL = {
     <label class="s3 d">Jumlah JP<input name="jp" type="number" min="1" max="8" required value="${jp}" data-c="rppWaktu"></label><label class="s3 d">Menit per JP<input name="menit" type="number" min="20" max="60" required value="${p.menit}" data-c="rppWaktu"></label><label class="s3 d">Kegiatan awal (menit)<input name="awal" type="number" min="1" required value="${aw}"></label><label class="s3 d">Penutup (menit)<input name="penutup" type="number" min="1" required value="${pn}"></label>
     <div class="s12 baris"><button class="btn u" value="api">Buat RPP dengan AI</button><button class="btn" value="manual">Tanpa kunci API</button></div></form>
     <h2>RPP tersimpan</h2>${list.length ? `<section class="kaca kotak gulir"><table class="tb"><tbody>${list.map(x => `<tr><td><b>${esc(x.topik)}</b><br><span class="redup">Semester ${SEM[x.semester]}, ${x.isi.form.jp} x ${x.isi.form.menit} menit, ${esc(x.isi.rpp.praktik.model)}</span></td><td style="text-align:right"><button class="btn k u" data-a="rppBuka" data-x="${x.id}">Buka</button></td></tr>`).join('')}</tbody></table></section>` : '<p class="redup">Belum ada RPP.</p>'}`;
+  },
+  slide(p) {
+    const list = S.docs.filter(d => d.jenis === 'rpp'), d = list.find(x => x.id === S.slide), ket = 'PowerPoint siap pakai dari materi RPP, berwarna hijau muda dan kuning.';
+    if (!list.length) return kepalaDok('Slide Presentasi', ket, '') + kosong('Buat RPP dulu', 'Tujuan, materi ajar, dan aktivitas di slide diambil dari RPP dan LKPD.', '<button class="btn u" data-a="menu" data-x="rpp">Ke RPP + LKPD</button>');
+    if (!d) return kepalaDok('Slide Presentasi', ket, '') + `<section class="kaca kotak gulir"><table class="tb"><tbody>${list.map(x => `<tr><td><b>${esc(x.topik)}</b><br><span class="redup">Semester ${SEM[x.semester]}${x.isi.slide ? `, ${x.isi.slide.inti.length + 7} slide` : ', belum ada slide'}</span></td><td style="text-align:right"><button class="btn k ${x.isi.slide ? 'u' : ''}" data-a="slideBuka" data-x="${x.id}">${x.isi.slide ? 'Buka' : 'Buat slide'}</button></td></tr>`).join('')}</tbody></table></section>`;
+    const s = d.isi.slide, f = s?.form || {}, form = `<form id="fSlide" class="${s ? '' : 'kaca kotak '}grid"><label class="s12">Pertanyaan pemantik<input name="pemantik" value="${esc(f.pemantik)}"><span class="bantu">Kosongkan bila ingin dibuatkan AI.</span></label><label class="s6">Nama di slide pembuka<input name="nama" required value="${esc(f.nama ?? [p.penyusun, S.sekolah.nama].filter(Boolean).join(' - '))}"></label><label class="s6">Jumlah slide penjelasan inti<select name="jumlah">${opsi(f.jumlah || 4, [3, 4, 5, 6, 7, 8].map(n => [n, `${n} slide (total ${n + 7})`]))}</select></label>
+    <div class="s12 baris"><button class="btn u" value="api">${s ? 'Buat ulang dengan AI' : 'Buat slide dengan AI'}</button><button class="btn" value="manual">Tanpa kunci API</button><button type="button" class="btn" data-a="slideNotebook">Salin prompt NotebookLM</button></div></form>`;
+    return '<div><button class="btn k" data-a="slideTutup">← Semua slide</button></div>' + kepalaDok('Slide Presentasi', esc(d.topik), s ? '<button class="btn u" data-a="slideUnduh">Unduh PowerPoint</button>' : '') + (s ? `<details class="kaca kotak"><summary style="cursor:pointer;font-weight:600">Buat ulang atau pakai NotebookLM</summary><div style="margin-top:14px">${form}</div></details>` + EDIT + modelSlide(s).map((o, i) => `<section style="max-width:980px"><h3 style="margin-bottom:8px">Slide ${i + 1}</h3>${htmlSlide(o)}<div class="redup" style="padding:8px 4px 10px">${htmlBagian({ v: o.vis.ide, p: `slide.${o.visPath}.ide`, lab: 'Ide visual:' })}${htmlBagian({ v: o.vis.catatan, p: `slide.${o.visPath}.catatan`, lab: 'Catatan guru:' })}</div></section>`).join('') : form);
   },
   atur() {
     const a = kunciAI(), md = toko.get('model') || [];
@@ -931,11 +1174,18 @@ const HAL = {
     const semu = { tahun: S.kalTahun, kelas: 5 }, asli = S.kalender; S.kalender = [{ tahun: S.kalTahun, data: k }]; let pt; try { const dt = S.docs; S.docs = []; pt = pita(semu); S.docs = dt; } finally { S.kalender = asli; }
     const lok = (s, i, key, v) => `<div class="baris" style="flex-wrap:nowrap;gap:4px"><select data-c="agB" data-x="${s}.${i}.${key}" aria-label="Bulan" style="min-width:104px;margin:0;padding:8px">${opsi(v[0], BULAN[s].map((b, j) => [j, b]))}</select><select data-c="agP" data-x="${s}.${i}.${key}" aria-label="Pekan" style="min-width:62px;margin:0;padding:8px">${opsi(v[1], Array.from({ length: k[s].pekan[v[0]] }, (_, j) => j + 1))}</select></div>`;
     return `<div class="baris antar"><div><h1>Kalender pekan</h1><p class="redup">${ada ? 'Kalender tersimpan untuk tahun ini.' : 'Tahun ini masih memakai kalender bawaan.'}</p></div><div class="baris"><select data-c="kalTahun" aria-label="Tahun pelajaran" style="width:auto;margin:0">${opsi(S.kalTahun, daftarTahun())}</select><button class="btn u" data-a="kalSimpan">Simpan kalender</button></div></div>
+    <section class="kaca kotak"><div class="baris antar"><div style="flex:1;min-width:240px"><h2>Unggah Kalender Pendidikan</h2><p class="redup">PDF atau foto Kaldik dari Dinas Pendidikan. AI membaca tanggalnya, lalu aplikasi mengisi pekan efektif, libur, dan asesmen di bawah.</p></div><button class="btn" data-a="kalPilih">Pilih berkas</button><input type="file" id="kalBerkas" data-c="kalBerkas" accept=".pdf,.jpg,.jpeg,.png,.webp" aria-label="Berkas kalender pendidikan" hidden></div>${k.baca ? hasilBaca(k) : ''}</section>
     <section class="kaca kotak">${pt}${LEG}<div class="baris" style="margin-top:16px"><span class="redup">Mulai dari:</span><button class="btn k" data-a="kalPreset" data-x="contoh">Contoh PROSEM 2026/2027</button><button class="btn k" data-a="kalPreset" data-x="prompt">Rincian di prompt (18/19 pekan)</button></div></section>
     ${[1, 2].map(s => `<section class="kaca kotak"><h2 style="margin-bottom:12px">Semester ${SEM[s]}</h2><div class="baris" style="margin-bottom:16px">${BULAN[s].map((b, m) => `<label style="width:122px">${b}<select data-c="kalPekan" data-x="${s}.${m}">${opsi(k[s].pekan[m], [[4, '4 pekan'], [5, '5 pekan']])}</select></label>`).join('')}</div>
     <div class="gulir"><table class="tb" style="min-width:1420px"><thead><tr><th style="width:340px">Agenda</th><th style="width:140px">Label</th><th>Jenis</th><th>Dari</th><th>Sampai</th><th>Keterangan</th><th></th></tr></thead><tbody>${k[s].agenda.map((a, i) => `<tr>${['nama', 'label'].map(z => `<td><input data-c="agT" data-x="${s}.${i}.${z}" value="${esc(a[z])}" aria-label="${z}" style="margin:0;padding:8px"></td>`).join('')}<td><select data-c="agJ" data-x="${s}.${i}.jenis" aria-label="Jenis" style="margin:0;padding:8px;min-width:170px">${opsi(a.jenis, Object.entries(JENIS_AGENDA))}</select></td><td>${lok(s, i, 'dari', a.dari)}</td><td>${lok(s, i, 'sampai', a.sampai)}</td><td><input data-c="agT" data-x="${s}.${i}.ket" value="${esc(a.ket)}" aria-label="Keterangan" style="margin:0;padding:8px"></td><td><button class="btn k h" data-a="agHapus" data-x="${s}.${i}" aria-label="Hapus agenda">×</button></td></tr>`).join('')}</tbody></table></div><button class="btn k" style="margin-top:12px" data-a="agTambah" data-x="${s}">Tambah agenda</button></section>`).join('')}`;
   }
 };
+function hasilBaca(k) {
+  const b = k.baca, kosong2 = [1, 2].flatMap(s => ['mulai', 'selesai'].filter(z => b.masuk[s][z] == null).map(z => `hari ${z === 'mulai' ? 'pertama' : 'terakhir'} semester ${SEM[s]}`));
+  return `<div class="baris" style="margin:16px 0 10px"><label style="max-width:330px">Pekan dianggap tidak efektif bila<select data-c="kalMin">${opsi(k.minHari, [1, 2, 3, 4, 5].map(n => [n, `${n} hari atau lebih tanpa pembelajaran`]))}</select></label></div>
+  ${b.ragu.length || kosong2.length ? `<div class="awas" style="margin-bottom:10px">${b.ragu.length ? `Tanggalnya tidak terbaca jelas: ${esc(b.ragu.join('; '))}. ` : ''}${kosong2.length ? `Tidak ditemukan: ${kosong2.join(', ')}. ` : ''}Tambahkan sendiri di tabel agenda bila perlu.</div>` : ''}
+  <details><summary style="cursor:pointer;font-weight:600">${b.agenda.length} agenda terbaca. Cocokkan dengan berkas aslinya</summary><div class="gulir"><table class="tb"><thead><tr><th>Tanggal</th><th>Agenda</th><th>Jenis</th><th>Pengaruh</th></tr></thead><tbody>${b.agenda.map(a => `<tr><td style="white-space:nowrap">${tglTeks(a.a, a.b)}</td><td>${esc(a.nama)}</td><td>${{ libur: 'Libur', mpls: 'MPLS', asts: 'Asesmen tengah semester', asas: 'Asesmen akhir semester', kegiatan: 'Kegiatan' }[a.jenis]}</td><td>${a.efek?.length ? esc(a.efek.join(', ')) : 'Tidak mengurangi pekan'}</td></tr>`).join('')}</tbody></table></div></details>`;
+}
 function cakupan(p, d) {
   const el = bacaCP(p.cp).filter(e => !e.proses), tp = daftarTP(p, d), semua = el.flatMap(e => e.butir), sisa = el.map(e => [e.elemen, e.butir.filter(b => !tp.some(t => str(t.cp).split('; ').includes(b.t)))]).filter(x => x[1].length), n = sisa.reduce((a, x) => a + x[1].length, 0);
   if (!semua.length) return '';
@@ -980,7 +1230,7 @@ const AKSI = {
   peran(x) { peran = x; gambarLogin(); },
   async cepat(x) { if (IS_PREVIEW) await masuk(await db.masuk(x)); },
   async keluar() { await simpanTunda(); try { await db.keluar(); } catch { toko.set('sesi', null); } Object.assign(S, { user: null, perangkat: [], docs: [], ringkas: [], guru: [], kalender: [], sekolah: {}, aktif: null, form: null, kalDraf: null, kalTahun: null, rpp: null }); gambar(); },
-  async menu(x) { await simpanTunda(); $('.tirai')?.remove(); S.menu = x; S.form = null; S.rpp = null; if (x === 'kalender') S.kalDraf = null; gambar(); },
+  async menu(x) { await simpanTunda(); $('.tirai')?.remove(); S.menu = x; S.form = null; S.rpp = null; S.slide = null; if (x === 'kalender') S.kalDraf = null; gambar(); },
   lain() { const e = tirai(`<div class="baris antar"><h2>Menu</h2><button class="btn k" data-t>Tutup</button></div><div>${menuSaya().filter(m => !['dasbor', 'atp', 'prosem', 'rpp'].includes(m[0])).map(tombolNav).join('')}<button class="nav" data-a="keluar">${IK.keluar}Keluar</button></div>`); e.addEventListener('click', v => { if (v.target === e || v.target.closest('[data-t]')) e.remove(); }); },
   async baru() { await simpanTunda(); S.menu = 'data'; S.form = {}; gambar(); },
   async buka(x) { await pilihPerangkat(x); S.menu = !dok('atp') ? 'atp' : !dok('prota') ? 'prota' : 'rpp'; gambar(); },
@@ -1001,6 +1251,9 @@ const AKSI = {
   async tpHapus(x) { const d = dok('atp'), k = x.split('.'), i = +k.pop(), a = get(d.isi, k.join('.')); if (a.length < 2) throw new Error('Setiap bab harus memiliki minimal satu TP.'); if (!await tanya('Hapus TP ini?', a[i].tujuan)) return; a.splice(i, 1); await simpanDok('atp', 0, d.isi); gambar(true); },
   rppBuka(x) { S.rpp = x; gambar(); }, async rppTutup() { await simpanTunda(); S.rpp = null; gambar(); },
   async rppHapus(x) { if (!await tanya('Hapus RPP ini?', 'RPP, lampiran, dan LKPD akan dihapus permanen.')) return; await simpanTunda(); await db.hapus('dokumen', x); S.docs = S.docs.filter(d => d.id !== x); S.ringkas = S.ringkas.filter(d => d.id !== x); S.rpp = null; gambar(); },
+  async slideBuka(x) { await simpanTunda(); S.menu = 'slide'; S.slide = x; gambar(); }, async slideTutup() { await simpanTunda(); S.slide = null; gambar(); },
+  async slideUnduh() { await simpanTunda(); const s = S.docs.find(y => y.id === S.slide).isi.slide; toast('Menyiapkan PowerPoint…'); simpanBerkas(await buatPptx(s), `Slide ${aktif().mapel} Kelas ${aktif().kelas} ${s.judul}`.slice(0, 100), '.pptx'); toast('PowerPoint diunduh.'); },
+  async slideNotebook() { const d = S.docs.find(y => y.id === S.slide), t = promptNotebook(aktif(), d, data($('#fSlide'))); try { await navigator.clipboard.writeText(t); toast('Prompt tersalin. Unduh RPP sebagai Word, unggah ke NotebookLM sebagai sumber, lalu tempel prompt ini.'); } catch { const e = tirai('<h2>Prompt NotebookLM</h2><textarea readonly style="min-height:260px" aria-label="Prompt NotebookLM"></textarea><button class="btn u">Tutup</button>'); $('textarea', e).value = t; $('textarea', e).select(); $('button', e).onclick = () => e.remove(); } },
   hapusKunci() { toko.set('ai_' + S.user.id, null); gambar(); toast('Kunci dihapus dari browser ini.'); },
   guruForm(x) {
     const g = S.guru.find(y => y.id === x) || { aktif: true }, e = tirai(`<h2>${g.id ? 'Ubah guru' : 'Tambah guru'}</h2><form style="display:grid;gap:14px"><label>Nama lengkap<input name="nama" required value="${esc(g.nama)}"></label><label>NIP<input name="nip" value="${esc(g.nip)}"></label><label>Username<input name="username" required minlength="3" pattern="[A-Za-z0-9._\\-]+" title="Huruf, angka, titik, garis bawah, atau strip" autocapitalize="none" value="${esc(g.username)}"></label><label>Password<input name="password" type="password" minlength="8" autocomplete="new-password" ${g.id ? '' : 'required'}><span class="bantu">Minimal 8 karakter.${g.id ? ' Kosongkan bila tidak diganti.' : ''}</span></label><label><input type="checkbox" name="aktif" ${g.aktif ? 'checked' : ''}>Akun aktif</label><div class="baris" style="justify-content:flex-end"><button type="button" class="btn" data-t>Batal</button><button class="btn u">Simpan</button></div></form>`);
@@ -1008,6 +1261,7 @@ const AKSI = {
     e.querySelector('form').onsubmit = v => { v.preventDefault(); v.stopPropagation(); const d = data(v.target); kerja(async () => { await db.simpanGuru({ ...(g.id && { id: g.id }), nama: d.nama, nip: d.nip, username: d.username, password: d.password, aktif: d.aktif === 'on' }); S.guru = await db.list('guru'); e.remove(); gambar(); toast('Data guru disimpan.'); }, v.submitter); };
   },
   async guruHapus(x) { const g = S.guru.find(y => y.id === x), n = S.perangkat.filter(p => p.guru_id === x).length; if (!await tanya(`Hapus ${g.nama}?`, `Akun${n ? ` dan ${n} perangkat ajar miliknya` : ''} akan dihapus permanen. Untuk menutup akses saja, ubah statusnya menjadi nonaktif.`)) return; await db.hapus('guru', x); await muatSemua(); gambar(); },
+  kalPilih() { $('#kalBerkas').click(); },
   kalPreset(x) { S.kalDraf = salin(KAL[x]); gambar(true); },
   agHapus(x) { const [s, i] = x.split('.'); S.kalDraf[s].agenda.splice(+i, 1); gambar(true); },
   agTambah(x) { S.kalDraf[x].agenda.push(ag('libur', 'Libur', 'LIBUR', 0, 1, 0, 1, '-')); gambar(true); },
@@ -1020,6 +1274,13 @@ const UBAH = {
   rppTP: e => { const t = daftarTP(aktif())[+e.value]; e.form.topik.value = t.materi; $('#rppTujuan').textContent = t.tujuan; },
   rppWaktu: e => { const f = e.form, [a, b] = bagiWaktu(f.jp.value * f.menit.value); f.awal.value = a; f.penutup.value = b; },
   kalTahun: e => { S.kalTahun = e.value; S.kalDraf = null; gambar(); },
+  kalBerkas: async e => {
+    const f = e.files[0]; e.value = ''; if (!f) return;
+    const lampiran = await bacaBerkas(f), m = !kunciAI().kunci, t = S.kalTahun, baca = await jalanAI('Membaca kalender pendidikan', m, () => bacaKaldik(t, lampiran, m));
+    if (baca.tahun !== t && !await tanya('Tahun pelajaran berbeda', `Berkas ini untuk ${baca.tahun}, sedangkan yang dipilih ${t}. Lanjutkan sebagai kalender ${baca.tahun}?`, 'Lanjutkan')) return;
+    S.kalTahun = baca.tahun; S.kalDraf = kalenderDariKaldik(baca, 3); gambar(); toast('Kalender terbaca. Periksa, lalu tekan Simpan kalender.');
+  },
+  kalMin: e => { S.kalDraf = kalenderDariKaldik(S.kalDraf.baca, +e.value); gambar(true); },
   kalPekan: e => { const [s, m] = e.dataset.x.split('.'), k = S.kalDraf[s]; k.pekan[m] = +e.value; for (const a of k.agenda) for (const z of ['dari', 'sampai']) if (a[z][0] === +m) a[z][1] = Math.min(a[z][1], +e.value); gambar(true); },
   agT: e => set(S.kalDraf, e.dataset.x.replace('.', '.agenda.'), e.value.trim()),
   agJ: e => { set(S.kalDraf, e.dataset.x.replace('.', '.agenda.'), e.value); gambar(true); },
@@ -1039,6 +1300,10 @@ const KIRIM = {
     if (f.jp * f.menit - f.awal - f.penutup < 15) throw new Error('Waktu kegiatan inti kurang dari 15 menit. Kurangi waktu awal atau penutup.');
     if (!await pastiAI(m)) return; const r = await jalanAI('Membuat RPP dan LKPD', m, () => buatRPP(p, f, m)); S.rpp = r.id; gambar();
   },
+  async fSlide(d, m) {
+    const p = aktif(), x = S.docs.find(y => y.id === S.slide); if (!await pastiAI(m) || !await timpa(x.isi.slide)) return;
+    await jalanAI('Membuat slide presentasi', m, () => buatSlide(p, x, { pemantik: d.pemantik, nama: d.nama, jumlah: +d.jumlah }, m)); gambar();
+  },
   async fAI(d) {
     if (!d.kunci) throw new Error('Isi kunci API dulu.');
     const r = await fetch(API + 'models?pageSize=200', { headers: { 'x-goog-api-key': d.kunci } }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(galatAI(r.status, j.error?.message));
@@ -1056,10 +1321,11 @@ root.addEventListener('paste', e => { if (e.target.closest?.('.ed')) { e.prevent
 root.addEventListener('keydown', e => { const x = e.target.closest?.('.ed'); if (!x) return; if (e.key === 'Escape' || (e.key === 'Enter' && x.dataset.num)) { e.preventDefault(); x.blur(); } else if (e.key === 'Enter') { e.preventDefault(); document.execCommand('insertText', false, '\n'); } });
 root.addEventListener('focusout', e => {
   const x = e.target.closest?.('.ed'); if (!x) return;
-  const j = S.menu === 'prosem' ? 'prota' : S.menu, d = j === 'rpp' ? S.docs.find(y => y.id === S.rpp) : dok(j, j === 'kktp' ? S.sem : 0); if (!d) return;
-  const t = x.innerText.replace(/\u00a0/g, ' ').replace(/\n+$/, ''), { p, l, num, ulang } = x.dataset, lama = get(d.isi, p); let v = t;
+  const j = S.menu === 'prosem' ? 'prota' : S.menu, d = j === 'rpp' || j === 'slide' ? S.docs.find(y => y.id === (j === 'slide' ? S.slide : S.rpp)) : dok(j, j === 'kktp' ? S.sem : 0); if (!d) return;
+  const t = x.innerText.replace(/\u00a0/g, ' ').replace(/\n+$/, ''), { p, l, num, ulang, baris } = x.dataset, lama = get(d.isi, p); let v = t;
   if (num) { v = parseInt(t, 10); if (!(v > 0)) { x.textContent = lama; return toast('Isi dengan angka lebih dari 0.', 1); } }
   else if (l) v = t.split('\n').map(s => s.replace(l === 'b' ? /^\s*[•\-*]\s*/ : l === 'a' ? /^\s*[A-J][.)]\s+/ : /^\s*\d+[.)]\s+/, '').trim()).filter(Boolean);
+  if (baris) v = t.split('\n').map(z => z.trim()).filter(Boolean);
   if (JSON.stringify(v) === JSON.stringify(lama)) return;
   set(d.isi, p, v); tandaiUbah(d);
   if (l) x.textContent = teks({ l, v });
