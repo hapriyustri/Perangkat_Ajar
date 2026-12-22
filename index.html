@@ -200,7 +200,7 @@ function bacaCP(teksCP) {
 const daftarButir = el => el.filter(e => !e.proses).map(e => `${e.elemen}\n${e.butir.map(b => `  [${b.kode}] ${b.t}`).join('\n')}`).join('\n');
 
 // ---------- STATE ----------
-const S = { user: null, menu: 'dasbor', perangkat: [], ringkas: [], docs: [], aktif: null, sekolah: {}, guru: [], kalender: [], sem: 1, rpp: null, slide: null, kalTahun: null, kalDraf: null, form: null };
+const S = { user: null, menu: 'dasbor', perangkat: [], ringkas: [], docs: [], aktif: null, sekolah: {}, guru: [], kalender: [], sem: 1, rpp: null, slide: null, kalTahun: null, kalDraf: null, form: null, penyedia: null };
 const aktif = () => S.perangkat.find(p => p.id === S.aktif);
 const dok = (jenis, sem = 0) => S.docs.find(d => d.jenis === jenis && d.semester === sem);
 const tahunKini = () => { const d = new Date(), y = d.getFullYear() - (d.getMonth() < 5 ? 1 : 0); return `${y}/${y + 1}`; };
@@ -654,23 +654,61 @@ function simpanBerkas(blob, nama, akhiran) {
 }
 
 // ---------- AI ----------
-const kunciAI = () => toko.get('ai_' + S.user.id) || {};
-const MODEL_BAWAAN = 'gemini-flash-latest', API = 'https://generativelanguage.googleapis.com/v1beta/';
+const PENYEDIA = {
+  gemini: { nama: 'Gemini', bawaan: 'gemini-flash-latest', contoh: 'AIza…', info: 'Buat kunci di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.' },
+  claude: { nama: 'Claude', bawaan: 'claude-sonnet-5-6', contoh: 'sk-ant-…', info: 'Buat kunci di <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude Console</a>. API Claude berbayar sesuai pemakaian dan terpisah dari langganan aplikasi Claude. Sebaiknya pasang batas pengeluaran di sana.' }
+};
+const API = 'https://generativelanguage.googleapis.com/v1beta/', API_CLAUDE = 'https://api.anthropic.com/v1/';
+const headerClaude = kunci => ({ 'content-type': 'application/json', 'x-api-key': kunci, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' });
+// Setiap penyedia punya kunci dan model sendiri; hanya satu yang dipakai pada satu waktu
+const simpananAI = () => { const a = toko.get('ai_' + S.user.id) || {}; return a.penyedia ? a : { penyedia: 'gemini', ...(a.kunci && { gemini: { kunci: a.kunci, model: a.model } }) }; };
+const kunciAI = () => { const a = simpananAI(); return { penyedia: a.penyedia, ...(a[a.penyedia] || {}) }; };
 let batal = null;
 const tidur = ms => new Promise(r => setTimeout(r, ms));
-function galatAI(s, m = '') {
-  if (/API key not valid|API_KEY_INVALID/i.test(m) || s === 401) return 'Kunci API Gemini tidak valid. Periksa di menu Pengaturan.';
-  if (s === 429) return 'Kuota Gemini habis atau terlalu cepat. Tunggu sebentar, ganti model di Pengaturan, atau pakai "Tanpa kunci API".';
+function galatAI(s, m = '', penyedia = 'gemini') {
+  const n = PENYEDIA[penyedia].nama;
+  if (/CORS requests/i.test(m)) return 'Organisasi pemilik kunci Claude ini tidak mengizinkan akses langsung dari browser. Pakai kunci dari akun lain.';
+  if (s === 402 || /credit balance|spend limit|usage limit/i.test(m)) return `Saldo atau batas pengeluaran ${n} habis. Periksa tagihan di akun ${n} Anda, atau ganti AI di Pengaturan.`;
+  if (/API key not valid|API_KEY_INVALID/i.test(m) || s === 401) return `Kunci API ${n} tidak valid. Periksa di menu Pengaturan.`;
+  if (s === 429) return `Kuota ${n} habis atau terlalu cepat. Tunggu sebentar, ganti model atau AI di Pengaturan, atau pakai "Tanpa kunci API".`;
   if (s === 404) return 'Model AI ini tidak tersedia. Pilih model lain di Pengaturan.';
-  if (s === 403) return 'Kunci API ini tidak diizinkan memakai Gemini API dari situs ini.';
-  if (s >= 500) return 'Server Gemini sedang sibuk. Coba lagi beberapa saat.';
-  return 'Gemini menolak permintaan: ' + m.slice(0, 200);
+  if (s === 403) return `Kunci API ini tidak diizinkan memakai ${n} API dari situs ini.`;
+  if (s === 413) return 'Berkas atau permintaan terlalu besar. Kecilkan berkasnya, lalu coba lagi.';
+  if (s >= 500) return `Server ${n} sedang sibuk. Coba lagi beberapa saat.`;
+  return `${n} menolak permintaan: ${m.slice(0, 200)}`;
+}
+const panggilAI = (prompt, lampiran) => (kunciAI().penyedia === 'claude' ? panggilClaude : panggilGemini)(prompt, lampiran);
+// Jawaban Claude dibaca bertahap (streaming) agar sambungan tidak putus saat dokumennya panjang
+async function panggilClaude(prompt, lampiran) {
+  const { kunci, model } = kunciAI(), putus = e => new Error(e?.name === 'AbortError' ? 'Dibatalkan.' : 'Tidak dapat menghubungi Claude. Periksa internet Anda.');
+  const content = [...(lampiran ? [{ type: lampiran.mimeType === 'application/pdf' ? 'document' : 'image', source: { type: 'base64', media_type: lampiran.mimeType, data: lampiran.data } }] : []), { type: 'text', text: prompt }];
+  for (let n = 0; ; n++) {
+    let status = 0, pesan = '', teksnya = '', henti = '', r;
+    try { r = await fetch(API_CLAUDE + 'messages', { method: 'POST', signal: batal?.signal, headers: headerClaude(kunci), body: JSON.stringify({ model: model || PENYEDIA.claude.bawaan, max_tokens: 32000, stream: true, messages: [{ role: 'user', content }] }) }); } catch (e) { throw putus(e); }
+    if (!r.ok) { const j = await r.json().catch(() => ({})); status = r.status; pesan = j.error?.message || ''; if (j.error?.details?.error_code === 'enforced_spend_limit_reached') status = 402; }
+    else {
+      try {
+        const baca = r.body.getReader(), dek = new TextDecoder(); let sisa = '';
+        const olah = baris => { if (!baris.startsWith('data:')) return; let e; try { e = JSON.parse(baris.slice(5)); } catch { return; } if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta') teksnya += e.delta.text; else if (e.type === 'message_delta') henti = e.delta?.stop_reason || henti; else if (e.type === 'error') { status = { overloaded_error: 529, rate_limit_error: 429, api_error: 500, timeout_error: 504 }[e.error?.type] || 400; pesan = e.error?.message || ''; } };
+        for (;;) { const { done, value } = await baca.read(); sisa += dek.decode(value || new Uint8Array(), { stream: !done }); const b = sisa.split(/\r?\n/); sisa = b.pop(); b.forEach(olah); if (done) { olah(sisa); break; } }
+      } catch (e) { throw putus(e); }
+      if (!status) {
+        if (henti === 'max_tokens') throw new Error('Jawaban AI terpotong. Kurangi jumlah bab per semester atau pilih model lain.');
+        if (henti === 'refusal') throw new Error('Claude menolak permintaan ini. Periksa isi CP atau topiknya, lalu coba lagi.');
+        if (!henti) throw new Error('Sambungan ke Claude terputus sebelum selesai. Coba lagi.');
+        if (!teksnya) throw new Error('AI tidak memberi jawaban. Coba buat ulang.');
+        return teksnya;
+      }
+    }
+    if (n < 2 && (status === 429 || status >= 500)) { langkah(`Server sibuk, mencoba lagi (${n + 1}/2)…`); await tidur(n ? 15000 : 5000); if (batal?.signal.aborted) throw new Error('Dibatalkan.'); continue; }
+    throw new Error(galatAI(status, pesan, 'claude'));
+  }
 }
 async function panggilGemini(prompt, lampiran) {
   const { kunci, model } = kunciAI();
   for (let n = 0; ; n++) {
     let r, j;
-    try { r = await fetch(`${API}models/${encodeURIComponent(model || MODEL_BAWAAN)}:generateContent`, { method: 'POST', signal: batal?.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': kunci }, body: JSON.stringify({ contents: [{ role: 'user', parts: [...(lampiran ? [{ inlineData: lampiran }] : []), { text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }) }); j = await r.json().catch(() => ({})); }
+    try { r = await fetch(`${API}models/${encodeURIComponent(model || PENYEDIA.gemini.bawaan)}:generateContent`, { method: 'POST', signal: batal?.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': kunci }, body: JSON.stringify({ contents: [{ role: 'user', parts: [...(lampiran ? [{ inlineData: lampiran }] : []), { text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }) }); j = await r.json().catch(() => ({})); }
     catch (e) { if (e.name === 'AbortError') throw new Error('Dibatalkan.'); throw new Error('Tidak dapat menghubungi Gemini. Periksa internet Anda.'); }
     if (r.ok) {
       const c = j.candidates?.[0], t = arr(c?.content?.parts).filter(p => !p.thought).map(p => p.text || '').join('');
@@ -692,7 +730,7 @@ async function mintaAI(judul, prompt, rapikan, manual, lampiran) {
   if (manual) return dialogManual(judul, prompt, rapikan, lampiran);
   langkah(judul); let p = prompt, hasil = null;
   for (let n = 0; n < 2; n++) {
-    try { const h = rapikan(bacaJSON(await panggilGemini(p, lampiran))); hasil = h; if (!h.salah.length) return h.isi; p = prompt + '\n\nJawaban sebelumnya melanggar ketentuan berikut; perbaiki semuanya:\n- ' + h.salah.slice(0, 15).join('\n- '); }
+    try { const h = rapikan(bacaJSON(await panggilAI(p, lampiran))); hasil = h; if (!h.salah.length) return h.isi; p = prompt + '\n\nJawaban sebelumnya melanggar ketentuan berikut; perbaiki semuanya:\n- ' + h.salah.slice(0, 15).join('\n- '); }
     catch (e) { if (/bukan format/.test(e.message) && !n) continue; if (hasil && !/Dibatalkan/.test(e.message)) break; throw e; }
     if (!n) langkah(judul + ' (memeriksa ulang)');
   }
@@ -1185,9 +1223,11 @@ const HAL = {
     return '<div><button class="btn k" data-a="slideTutup">← Semua slide</button></div>' + kepalaDok('Slide Presentasi', esc(d.topik), s ? '<button class="btn u" data-a="slideUnduh">Unduh PowerPoint</button>' : '') + (s ? `<details class="kaca kotak"><summary style="cursor:pointer;font-weight:600">Buat ulang atau pakai NotebookLM</summary><div style="margin-top:14px">${form}</div></details>` + EDIT + modelSlide(s).map((o, i) => `<section style="max-width:980px"><h3 style="margin-bottom:8px">Slide ${i + 1}</h3>${htmlSlide(o)}<div class="redup" style="padding:8px 4px 10px">${htmlBagian({ v: o.vis.ide, p: `slide.${o.visPath}.ide`, lab: 'Ide visual:' })}${htmlBagian({ v: o.vis.catatan, p: `slide.${o.visPath}.catatan`, lab: 'Catatan guru:' })}</div></section>`).join('') : form);
   },
   atur() {
-    const a = kunciAI(), md = toko.get('model') || [];
-    return `<h1>Pengaturan</h1><form id="fAI" class="kaca kotak grid"><div class="s12"><h2>Kunci AI Gemini</h2><p class="redup">Buat kunci di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Kunci hanya tersimpan di browser ini. Jangan simpan di komputer yang dipakai bersama.</p></div>
-    <label class="s6">Kunci API<input name="kunci" type="password" autocomplete="off" value="${esc(a.kunci)}"></label><label class="s6">Model<select name="model">${opsi(a.model || MODEL_BAWAAN, [...new Set([MODEL_BAWAAN, a.model, ...md].filter(Boolean))])}</select><span class="bantu">Daftar model terisi setelah kunci diperiksa.</span></label><div class="s12 baris"><button class="btn u">Simpan dan periksa kunci</button>${a.kunci ? '<button type="button" class="btn h" data-a="hapusKunci">Hapus kunci</button>' : ''}</div></form>
+    const semua = simpananAI(), k = S.penyedia ||= semua.penyedia, P = PENYEDIA[k], a = semua[k] || {}, md = toko.get('model_' + k) || [], pakai = kunciAI().kunci && semua.penyedia === k;
+    return `<h1>Pengaturan</h1><form id="fAI" class="kaca kotak grid"><div class="s12"><h2>AI penyusun dokumen</h2><p class="redup">${kunciAI().kunci ? `Sekarang memakai ${PENYEDIA[semua.penyedia].nama}.` : 'Pilih salah satu, lalu isi kuncinya.'}</p></div>
+    <div class="s12"><div class="tab" role="group" aria-label="Penyedia AI">${Object.entries(PENYEDIA).map(([x, z]) => `<button type="button" class="${x === k ? 'on' : ''}" aria-pressed="${x === k}" data-a="penyedia" data-x="${x}">${z.nama}${semua[x]?.kunci ? ' ✓' : ''}</button>`).join('')}</div></div>
+    <p class="s12 redup">${P.info} Kunci hanya tersimpan di browser ini. Jangan simpan di komputer yang dipakai bersama.</p>
+    <input type="hidden" name="penyedia" value="${k}"><label class="s6">Kunci API ${P.nama}<input name="kunci" type="password" autocomplete="off" placeholder="${P.contoh}" value="${esc(a.kunci)}"></label><label class="s6">Model<select name="model">${opsi(a.model || P.bawaan, [...new Set([P.bawaan, a.model, ...md].filter(Boolean))])}</select><span class="bantu">Daftar model terisi setelah kunci diperiksa.</span></label><div class="s12 baris"><button class="btn u">${pakai ? 'Simpan dan periksa kunci' : `Simpan dan pakai ${P.nama}`}</button>${a.kunci ? '<button type="button" class="btn h" data-a="hapusKunci">Hapus kunci</button>' : ''}</div></form>
     ${S.user.role === 'guru' ? `<form id="fProfil" class="kaca kotak grid"><div class="s12"><h2>Profil guru</h2></div><label class="s6">Nama lengkap<input name="nama" required value="${esc(S.user.nama)}"></label><label class="s6">NIP<input name="nip" value="${esc(S.user.nip)}"></label><label class="s6">Password lama<input name="lama" type="password" autocomplete="current-password"></label><label class="s6">Password baru<input name="baru" type="password" autocomplete="new-password" minlength="8"><span class="bantu">Kosongkan bila tidak ingin mengganti.</span></label><div class="s12"><button class="btn u">Simpan profil</button></div></form>` : ''}`;
   },
   guru() {
@@ -1248,7 +1288,7 @@ function halProta(p, jenis) {
 // ---------- AKSI ----------
 const data = f => Object.fromEntries([...new FormData(f)].map(([k, v]) => [k, String(v).trim()]));
 async function kerja(fn, btn) { if (btn) btn.disabled = true; try { await fn(); } catch (e) { console.error(e); toast(terjemah(e), 1); } finally { if (btn?.isConnected) btn.disabled = false; } }
-async function pastiAI(manual) { if (manual || kunciAI().kunci) return true; if (await tanya('Kunci API belum diisi', 'Isi kunci Gemini di Pengaturan, atau pilih "Tanpa kunci API" untuk menyalin perintah ke aplikasi AI yang biasa Anda pakai.', 'Buka Pengaturan')) { S.menu = 'atur'; gambar(); } return false; }
+async function pastiAI(manual) { if (manual || kunciAI().kunci) return true; if (await tanya('Kunci API belum diisi', 'Isi kunci Gemini atau Claude di Pengaturan, atau pilih "Tanpa kunci API" untuk menyalin perintah ke aplikasi AI yang biasa Anda pakai.', 'Buka Pengaturan')) { S.menu = 'atur'; gambar(); } return false; }
 const jalanAI = (judul, manual, fn) => manual ? fn() : denganProses(judul, fn);
 const get = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
 const set = (o, p, v) => { const k = p.split('.'), z = k.pop(); get(o, k.join('.'))[z] = v; };
@@ -1258,8 +1298,8 @@ async function masuk(u) { S.user = u; S.menu = 'dasbor'; await muatSemua(); gamb
 const AKSI = {
   peran(x) { peran = x; gambarLogin(); },
   async cepat(x) { if (IS_PREVIEW) await masuk(await db.masuk(x)); },
-  async keluar() { await simpanTunda(); try { await db.keluar(); } catch { toko.set('sesi', null); } Object.assign(S, { user: null, perangkat: [], docs: [], ringkas: [], guru: [], kalender: [], sekolah: {}, aktif: null, form: null, kalDraf: null, kalTahun: null, rpp: null }); gambar(); },
-  async menu(x) { await simpanTunda(); $('.tirai')?.remove(); S.menu = x; S.form = null; S.rpp = null; S.slide = null; if (x === 'kalender') S.kalDraf = null; gambar(); },
+  async keluar() { await simpanTunda(); try { await db.keluar(); } catch { toko.set('sesi', null); } Object.assign(S, { user: null, perangkat: [], docs: [], ringkas: [], guru: [], kalender: [], sekolah: {}, aktif: null, form: null, kalDraf: null, kalTahun: null, rpp: null, slide: null, penyedia: null }); gambar(); },
+  async menu(x) { await simpanTunda(); $('.tirai')?.remove(); S.menu = x; S.form = null; S.rpp = null; S.slide = null; S.penyedia = null; if (x === 'kalender') S.kalDraf = null; gambar(); },
   lain() { const e = tirai(`<div class="baris antar"><h2>Menu</h2><button class="btn k" data-t>Tutup</button></div><div>${menuSaya().filter(m => !['dasbor', 'atp', 'prosem', 'rpp'].includes(m[0])).map(tombolNav).join('')}<button class="nav" data-a="keluar">${IK.keluar}Keluar</button></div>`); e.addEventListener('click', v => { if (v.target === e || v.target.closest('[data-t]')) e.remove(); }); },
   async baru() { await simpanTunda(); S.menu = 'data'; S.form = {}; gambar(); },
   async buka(x) { await pilihPerangkat(x); S.menu = !dok('atp') ? 'atp' : !dok('prota') ? 'prota' : 'rpp'; gambar(); },
@@ -1284,7 +1324,8 @@ const AKSI = {
   async slideBuka(x) { await simpanTunda(); S.menu = 'slide'; S.slide = x; gambar(); }, async slideTutup() { await simpanTunda(); S.slide = null; gambar(); },
   async slideUnduh() { await simpanTunda(); const s = S.docs.find(y => y.id === S.slide).isi.slide; toast('Menyiapkan PowerPoint…'); simpanBerkas(await buatPptx(s), `Slide ${aktif().mapel} Kelas ${aktif().kelas} ${s.judul}`.slice(0, 100), '.pptx'); toast('PowerPoint diunduh.'); },
   async slideNotebook() { const d = S.docs.find(y => y.id === S.slide), t = promptNotebook(aktif(), d, data($('#fSlide'))); try { await navigator.clipboard.writeText(t); toast('Prompt tersalin. Unduh RPP sebagai Word, unggah ke NotebookLM sebagai sumber, lalu tempel prompt ini.'); } catch { const e = tirai('<h2>Prompt NotebookLM</h2><textarea readonly style="min-height:260px" aria-label="Prompt NotebookLM"></textarea><button class="btn u">Tutup</button>'); $('textarea', e).value = t; $('textarea', e).select(); $('button', e).onclick = () => e.remove(); } },
-  hapusKunci() { toko.set('ai_' + S.user.id, null); gambar(); toast('Kunci dihapus dari browser ini.'); },
+  penyedia(x) { S.penyedia = x; gambar(true); },
+  hapusKunci() { const a = simpananAI(), k = S.penyedia; delete a[k]; const lain = Object.keys(PENYEDIA).find(x => a[x]?.kunci); if (a.penyedia === k && lain) a.penyedia = lain; toko.set('ai_' + S.user.id, lain ? a : null); toko.set('model_' + k, null); gambar(); toast(`Kunci ${PENYEDIA[k].nama} dihapus dari browser ini.`); },
   guruForm(x) {
     const g = S.guru.find(y => y.id === x) || { aktif: true }, e = tirai(`<h2>${g.id ? 'Ubah guru' : 'Tambah guru'}</h2><form style="display:grid;gap:14px"><label>Nama lengkap<input name="nama" required value="${esc(g.nama)}"></label><label>NIP<input name="nip" value="${esc(g.nip)}"></label><label>Username<input name="username" required minlength="3" pattern="[A-Za-z0-9._\\-]+" title="Huruf, angka, titik, garis bawah, atau strip" autocapitalize="none" value="${esc(g.username)}"></label><label>Password<input name="password" type="password" minlength="8" autocomplete="new-password" ${g.id ? '' : 'required'}><span class="bantu">Minimal 8 karakter.${g.id ? ' Kosongkan bila tidak diganti.' : ''}</span></label><label><input type="checkbox" name="aktif" ${g.aktif ? 'checked' : ''}>Akun aktif</label><div class="baris" style="justify-content:flex-end"><button type="button" class="btn" data-t>Batal</button><button class="btn u">Simpan</button></div></form>`);
     e.querySelector('[data-t]').onclick = () => e.remove();
@@ -1337,9 +1378,13 @@ const KIRIM = {
   },
   async fAI(d) {
     if (!d.kunci) throw new Error('Isi kunci API dulu.');
-    const r = await fetch(API + 'models?pageSize=200', { headers: { 'x-goog-api-key': d.kunci } }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(galatAI(r.status, j.error?.message));
-    const md = arr(j.models).filter(m => arr(m.supportedGenerationMethods).includes('generateContent')).map(m => m.name.replace('models/', '')).filter(n => /^gemini/.test(n) && !/image|tts|audio|live|embedding|robotics|computer|omni|transcribe/.test(n));
-    toko.set('model', md); toko.set('ai_' + S.user.id, d); gambar(); toast('Kunci valid dan tersimpan di browser ini.');
+    const k = d.penyedia, claude = k === 'claude'; let r;
+    if (claude !== /^sk-ant-/.test(d.kunci)) throw new Error(claude ? 'Kunci Claude diawali "sk-ant-". Periksa lagi kuncinya.' : 'Itu kunci Claude. Pilih tab Claude dulu.');
+    try { r = await fetch(claude ? API_CLAUDE + 'models?limit=100' : API + 'models?pageSize=200', { headers: claude ? headerClaude(d.kunci) : { 'x-goog-api-key': d.kunci } }); } catch { throw new Error(`Tidak dapat menghubungi ${PENYEDIA[k].nama}. Periksa internet Anda.`); }
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(galatAI(r.status, j.error?.message, k));
+    const md = claude ? arr(j.data).map(m => m.id).filter(n => /^claude/.test(n)) : arr(j.models).filter(m => arr(m.supportedGenerationMethods).includes('generateContent')).map(m => m.name.replace('models/', '')).filter(n => /^gemini/.test(n) && !/image|tts|audio|live|embedding|robotics|computer|omni|transcribe/.test(n));
+    let model = d.model; if (claude && md.length && !md.includes(model)) model = md.find(n => /sonnet/.test(n)) || md[0];
+    toko.set('model_' + k, md); toko.set('ai_' + S.user.id, { ...simpananAI(), penyedia: k, [k]: { kunci: d.kunci, model } }); gambar(); toast(`Kunci valid. Aplikasi sekarang memakai ${PENYEDIA[k].nama}.`);
   },
   async fProfil(d) { await db.profil(d); S.user.nama = d.nama; S.user.nip = d.nip; gambar(); toast('Profil disimpan.'); },
   async fSekolah(d) { S.sekolah = await db.sekolah(d); gambar(); toast('Data sekolah disimpan.'); }
