@@ -604,45 +604,49 @@ const DOK = {
     return { nama: `PROSEM ${p.mapel} Kelas ${p.kelas} ${p.tahun.replace('/', '-')}`, hal: { w: 18709, h: 12190, m: 460 }, uk: 9, ukUmum: 10, font: 'Times New Roman', lembar, warna, blok: lembar.flatMap((l, i) => [...(i ? [{ t: 'hal' }] : [{ t: 'jd', v: l.judul }, { t: 'sb', v: l.sub, rapat: 1 }, { t: 'id', rows: l.id, rapat: 1 }]), { t: 'bagian', v: l.bagian }, l.tabel, warna, l.ttd]) };
   },
   rpp(p, d) {
-    const x = d.isi, r = x.rpp, l = x.lamp, k = x.lkpd, f = x.form, rows = [];
+    const x = d.isi, r = x.rpp, l = x.lamp, f = x.form, P = x.pertemuan, bab = f.mode === 'bab', rows = [];
     const bag = t => rows.push([sel(T(t, { b: 1 }), { span: 2, f: W.navy, c: 'FFFFFF' })]);
     const sub = (a, ...b) => rows.push([sel(T(a, { b: 1 }), { f: W.terang }), sel(b)]);
     const e = (v, path, o = {}) => T(v, { p: path, ...o });
-    const prinsip = (v, path) => e(v, path, { lab: 'Prinsip:', i: 1 });
+    const prinsip = (v, path) => e(v, path, { lab: 'Prinsip:', i: 1 }), tiap = fn => P.flatMap((t, i) => [T(`Pertemuan ${i + 1}`, { b: 1 }), ...arr(fn(t, `pertemuan.${i}`))]);
     bag('A. Identitas');
     [['Penyusun', p.penyusun], ['Sekolah', S.sekolah.nama], ['Tahun Ajaran', p.tahun], ['Semester', SEM[d.semester]], ['Mata Pelajaran', p.mapel], ['Kelas/Fase Capaian', `${ROMAWI[p.kelas]} / ${p.fase}`]].forEach(([a, b]) => sub(a, T(b || '-')));
-    sub('Topik', e(f.topik, 'form.topik')); sub('Alokasi Waktu', T(`${f.jp} x ${f.menit} Menit`));
+    sub(bab ? 'Bab' : 'Topik', e(f.topik, 'form.topik')); if (bab) sub('Topik', T(P.map(t => t.topik), { l: 'n' })); sub('Alokasi Waktu', T(waktuRPP(f)));
     bag('B. Identifikasi');
     sub('Identifikasi Murid', e(r.murid.pengetahuan_awal, 'rpp.murid.pengetahuan_awal', { lab: 'Pengetahuan awal:' }), e(r.murid.minat, 'rpp.murid.minat', { lab: 'Minat belajar:' }), e(r.murid.kebutuhan, 'rpp.murid.kebutuhan', { lab: 'Kebutuhan belajar:' }));
     sub('Materi Pelajaran', ...['faktual', 'konseptual', 'prosedural', 'metakognitif'].map(y => e(r.materi[y], 'rpp.materi.' + y, { lab: y[0].toUpperCase() + y.slice(1) + ':' })));
     sub('Dimensi Profil Lulusan', e(r.dpl, 'rpp.dpl', { l: 'b' }));
     bag('C. Desain Pembelajaran');
-    sub('Capaian Pembelajaran', e(r.cp, 'rpp.cp')); sub('Lintas Disiplin Ilmu', e(r.lintas, 'rpp.lintas', { l: 'b' })); sub('Tujuan Pembelajaran', e(r.tujuan, 'rpp.tujuan', { l: 'n' })); sub('Topik Pembelajaran', e(r.topik, 'rpp.topik'));
-    sub('Praktik Pedagogis', e(r.praktik.pendekatan, 'rpp.praktik.pendekatan', { lab: 'Pendekatan:' }), e(r.praktik.model, 'rpp.praktik.model', { lab: 'Model:' }), T('Sintaks:', { b: 1 }), e(r.praktik.sintaks, 'rpp.praktik.sintaks', { l: 'n' }), T('Metode:', { b: 1 }), e(r.praktik.metode, 'rpp.praktik.metode', { l: 'b' }));
+    sub('Capaian Pembelajaran', e(r.cp, 'rpp.cp')); sub('Lintas Disiplin Ilmu', e(r.lintas, 'rpp.lintas', { l: 'b' }));
+    sub('Tujuan Pembelajaran', ...(bab ? tiap((t, q) => e(t.tujuan, q + '.tujuan', { l: 'n' })) : [e(r.tujuan, 'rpp.tujuan', { l: 'n' })])); sub('Topik Pembelajaran', ...(P ? tiap((t, q) => e(t.topik, q + '.topik')) : [e(r.topik, 'rpp.topik')]));
+    const praktik = (t, q) => [e(t.model, q + '.model', { lab: 'Model:' }), T('Sintaks:', { b: 1 }), e(t.sintaks, q + '.sintaks', { l: 'n' }), T('Metode:', { b: 1 }), e(t.metode, q + '.metode', { l: 'b' })];
+    sub('Praktik Pedagogis', e(r.praktik.pendekatan, 'rpp.praktik.pendekatan', { lab: 'Pendekatan:' }), ...(P ? tiap(praktik) : praktik(r.praktik, 'rpp.praktik')));
     sub('Kemitraan Pembelajaran', e(r.kemitraan, 'rpp.kemitraan')); sub('Lingkungan Pembelajaran', e(r.lingkungan, 'rpp.lingkungan')); sub('Pemanfaatan Digital', e(r.digital, 'rpp.digital'));
     bag('D. Pengalaman Belajar');
-    sub(`Kegiatan Awal\n(${f.awal} menit)`, prinsip(r.awal.prinsip, 'rpp.awal.prinsip'), e(r.awal.langkah, 'rpp.awal.langkah', { l: 'n' }));
-    const inti = f.jp * f.menit - f.awal - f.penutup;
-    sub(`Kegiatan Inti\n(${inti} menit)`, ...r.inti.flatMap((t, i) => [T(`${t.tahap} (${t.sintaks}) (${t.menit} menit)`, { b: 1 }), prinsip(t.prinsip, `rpp.inti.${i}.prinsip`), e(t.langkah, `rpp.inti.${i}.langkah`, { l: 'n' })]));
-    sub(`Kegiatan Penutup\n(${f.penutup} menit)`, prinsip(r.penutup.prinsip, 'rpp.penutup.prinsip'), e(r.penutup.langkah, 'rpp.penutup.langkah', { l: 'n' }));
+    const inti = f.jp * f.menit - f.awal - f.penutup, kegiatan = (t, q) => {
+      sub(`Kegiatan Awal\n(${f.awal} menit)`, prinsip(t.awal.prinsip, q + '.awal.prinsip'), e(t.awal.langkah, q + '.awal.langkah', { l: 'n' }));
+      sub(`Kegiatan Inti\n(${inti} menit)`, ...t.inti.flatMap((y, i) => [T(`${y.tahap} (${y.sintaks}) (${y.menit} menit)`, { b: 1 }), prinsip(y.prinsip, `${q}.inti.${i}.prinsip`), e(y.langkah, `${q}.inti.${i}.langkah`, { l: 'n' })]));
+      sub(`Kegiatan Penutup\n(${f.penutup} menit)`, prinsip(t.penutup.prinsip, q + '.penutup.prinsip'), e(t.penutup.langkah, q + '.penutup.langkah', { l: 'n' }));
+    };
+    if (P) P.forEach((t, i) => { rows.push([sel(T(`Pertemuan ${i + 1}: ${t.topik}`, { b: 1 }), { span: 2, f: W.muda })]); kegiatan(t, `pertemuan.${i}`); }); else kegiatan(r, 'rpp');
     bag('E. Asesmen Pembelajaran');
     for (const y of ['awal', 'proses', 'akhir']) sub('Asesmen ' + y[0].toUpperCase() + y.slice(1), ...['jenis', 'bentuk', 'teknik'].map(z => e(r.asesmen[y][z], `rpp.asesmen.${y}.${z}`, { lab: z[0].toUpperCase() + z.slice(1) + ':' })));
     const rubrik = (judul, key) => [{ t: 'p', kn: 1, x: T(judul, { b: 1 }) }, { t: 'tabel', kepala: 1, w: [1838, 1950, 1950, 1950, 1950], rows: [['Aspek', '4 (Sangat Baik)', '3 (Baik)', '2 (Cukup)', '1 (Perlu Bimbingan)'].map(y => kepala(y)), ...l[key].map((a, i) => ['aspek', 's4', 's3', 's2', 's1'].map((z, j) => sel(e(a[z], `lamp.${key}.${i}.${z}`, { b: !j }), { f: j ? undefined : W.terang })))] }];
-    const jawab = n => ({ t: 'titik', n });
+    const jawab = n => ({ t: 'titik', n }), soal = (list, q) => list.flatMap((s, i) => [{ t: 'p', x: e(s.soal, `${q}.${i}.soal`, { lab: `${i + 1}.` }) }, ...(s.opsi.length ? [{ t: 'p', x: e(s.opsi, `${q}.${i}.opsi`, { l: 'a' }) }] : []), { t: 'p', x: e(s.jawaban, `${q}.${i}.jawaban`, { lab: 'Jawaban:' }) }]);
+    const materi = (list, q) => list.flatMap((m, i) => [{ t: 'p', kn: 1, x: e(m.judul, `${q}.${i}.judul`, { b: 1 }) }, { t: 'p', x: e(m.isi, `${q}.${i}.isi`) }]), tiga = [...rubrik('a. Rubrik Penilaian Sikap', 'sikap'), ...rubrik('b. Rubrik Penilaian Pengetahuan', 'pengetahuan'), ...rubrik('c. Rubrik Penilaian Keterampilan', 'keterampilan')];
+    const lkpd = (k, q, tujuan, ke) => [{ t: 'hal' }, { t: 'jd', v: 'LEMBAR KERJA PESERTA DIDIK (LKPD)' }, ...(ke ? [{ t: 'sb', v: `PERTEMUAN ${ke}`, rapat: 1 }] : []), { t: 'p', x: e(k.judul, q + '.judul', { b: 1 }), al: 'c' },
+      { t: 'id', rows: [['Nama', '................................................'], ['Mata Pelajaran', p.mapel], ['No. Absen', '................'], ['Kelas', ROMAWI[p.kelas]], ['Tanggal', '................................']] },
+      { t: 'bar', v: 'Tujuan Pembelajaran' }, { t: 'p', x: T(tujuan, { l: 'n' }) },
+      { t: 'bar', v: 'Petunjuk Penggunaan' }, { t: 'p', x: e(k.petunjuk, q + '.petunjuk', { l: 'n' }) }, { t: 'p', x: e(k.alat, q + '.alat', { lab: 'Alat yang dibutuhkan:' }) }, { t: 'p', x: e(k.cara_menjawab, q + '.cara_menjawab', { lab: 'Cara menjawab:' }) },
+      ...k.tahap.flatMap((t, i) => [{ t: 'bar', v: `${t.tahap} (${t.sintaks})` }, ...(t.bacaan ? [{ t: 'p', x: e(t.bacaan, `${q}.tahap.${i}.bacaan`) }] : []), ...(t.kegiatan.length ? [{ t: 'p', x: T('Kegiatan', { b: 1 }) }, { t: 'p', x: e(t.kegiatan, `${q}.tahap.${i}.kegiatan`, { l: 'n' }) }] : []),
+        ...t.soal.flatMap((s, j) => [{ t: 'p', x: e(s, `${q}.tahap.${i}.soal.${j}`, { lab: `Pertanyaan ${j + 1}.` }) }, jawab(t.tahap === 'Mengaplikasikan' ? 5 : 3)])]),
+      { t: 'bar', v: 'Penutup' }, { t: 'p', x: e(k.penyemangat, q + '.penyemangat') }, { t: 'p', x: T('Cek pemahaman diriku (beri tanda ✓)', { b: 1 }) }, ...k.cek.map((c, i) => ({ t: 'p', x: e(c, `${q}.cek.${i}`, { lab: '☐' }) })), { t: 'p', x: T('Catatan guru', { b: 1 }) }, jawab(2)];
+    const g = l.akhir?.tugas, akhir = !P ? [] : g ? [{ t: 'p', kn: 1, x: e(g.judul, 'lamp.akhir.tugas.judul', { b: 1 }) }, { t: 'p', x: e(g.petunjuk, 'lamp.akhir.tugas.petunjuk') }, { t: 'p', kn: 1, x: T('Langkah pengerjaan', { b: 1 }) }, { t: 'p', x: e(g.langkah, 'lamp.akhir.tugas.langkah', { l: 'n' }) }, { t: 'p', kn: 1, x: T('Kriteria penilaian', { b: 1 }) }, { t: 'p', x: e(g.kriteria, 'lamp.akhir.tugas.kriteria', { l: 'b' }) }] : soal(l.akhir.soal, 'lamp.akhir.soal');
     return { nama: `RPP ${p.mapel} Kelas ${p.kelas} ${f.topik}`.slice(0, 90), hal: POTRET, uk: 11, blok: [
       { t: 'jd', v: 'PERENCANAAN PEMBELAJARAN MENDALAM (RPM)' }, { t: 'sb', v: `KURIKULUM MERDEKA - TAHUN PELAJARAN ${p.tahun}` },
-      { t: 'tabel', w: [2400, 7238], rows }, tandaTangan(p),
-      { t: 'hal' }, { t: 'jd', v: 'LAMPIRAN' }, { t: 'bar', v: '1. SOAL ASESMEN AWAL' },
-      ...l.soal.flatMap((s, i) => [{ t: 'p', x: e(s.soal, `lamp.soal.${i}.soal`, { lab: `${i + 1}.` }) }, ...(s.opsi.length ? [{ t: 'p', x: e(s.opsi, `lamp.soal.${i}.opsi`, { l: 'a' }) }] : []), { t: 'p', x: e(s.jawaban, `lamp.soal.${i}.jawaban`, { lab: 'Jawaban:' }) }]),
-      { t: 'bar', v: '2. RUBRIK PENILAIAN' }, ...rubrik('a. Rubrik Penilaian Sikap', 'sikap'), ...rubrik('b. Rubrik Penilaian Pengetahuan', 'pengetahuan'), ...rubrik('c. Rubrik Penilaian Keterampilan', 'keterampilan'),
-      { t: 'bar', v: '3. MATERI AJAR' }, ...l.materi_ajar.flatMap((m, i) => [{ t: 'p', x: e(m.judul, `lamp.materi_ajar.${i}.judul`, { b: 1 }) }, { t: 'p', x: e(m.isi, `lamp.materi_ajar.${i}.isi`) }]),
-      { t: 'hal' }, { t: 'jd', v: 'LEMBAR KERJA PESERTA DIDIK (LKPD)' }, { t: 'p', x: e(k.judul, 'lkpd.judul', { b: 1 }), al: 'c' },
-      { t: 'id', rows: [['Nama', '................................................'], ['Mata Pelajaran', p.mapel], ['No. Absen', '................'], ['Kelas', ROMAWI[p.kelas]], ['Tanggal', '................................']] },
-      { t: 'bar', v: 'Tujuan Pembelajaran' }, { t: 'p', x: T(r.tujuan, { l: 'n' }) },
-      { t: 'bar', v: 'Petunjuk Penggunaan' }, { t: 'p', x: e(k.petunjuk, 'lkpd.petunjuk', { l: 'n' }) }, { t: 'p', x: e(k.alat, 'lkpd.alat', { lab: 'Alat yang dibutuhkan:' }) }, { t: 'p', x: e(k.cara_menjawab, 'lkpd.cara_menjawab', { lab: 'Cara menjawab:' }) },
-      ...k.tahap.flatMap((t, i) => [{ t: 'bar', v: `${t.tahap} (${t.sintaks})` }, ...(t.bacaan ? [{ t: 'p', x: e(t.bacaan, `lkpd.tahap.${i}.bacaan`) }] : []), ...(t.kegiatan.length ? [{ t: 'p', x: T('Kegiatan', { b: 1 }) }, { t: 'p', x: e(t.kegiatan, `lkpd.tahap.${i}.kegiatan`, { l: 'n' }) }] : []),
-        ...t.soal.flatMap((s, j) => [{ t: 'p', x: e(s, `lkpd.tahap.${i}.soal.${j}`, { lab: `Pertanyaan ${j + 1}.` }) }, jawab(t.tahap === 'Mengaplikasikan' ? 5 : 3)])]),
-      { t: 'bar', v: 'Penutup' }, { t: 'p', x: e(k.penyemangat, 'lkpd.penyemangat') }, { t: 'p', x: T('Cek pemahaman diriku (beri tanda ✓)', { b: 1 }) }, ...k.cek.map((c, i) => ({ t: 'p', x: e(c, `lkpd.cek.${i}`, { lab: '☐' }) })), { t: 'p', x: T('Catatan guru', { b: 1 }) }, jawab(2)] };
+      { t: 'tabel', belah: 1, w: [2400, 7238], rows }, tandaTangan(p), { t: 'hal' }, { t: 'jd', v: 'LAMPIRAN' },
+      ...(P ? [{ t: 'bar', v: '1. ASESMEN AWAL PEMBELAJARAN' }, ...soal(l.soal, 'lamp.soal'), { t: 'bar', v: '2. ASESMEN PROSES PEMBELAJARAN' }, ...tiga, { t: 'bar', v: '3. ASESMEN AKHIR PEMBELAJARAN' }, ...akhir, { t: 'bar', v: '4. MATERI AJAR' }, ...P.flatMap((t, i) => [{ t: 'p', kn: 1, x: T(`Pertemuan ${i + 1}: ${t.topik}`, { b: 1, i: 1 }) }, ...materi(t.materi_ajar, `pertemuan.${i}.materi_ajar`)]), ...P.flatMap((t, i) => lkpd(t.lkpd, `pertemuan.${i}.lkpd`, bab ? t.tujuan : r.tujuan, i + 1))]
+        : [{ t: 'bar', v: '1. SOAL ASESMEN AWAL' }, ...soal(l.soal, 'lamp.soal'), { t: 'bar', v: '2. RUBRIK PENILAIAN' }, ...tiga, { t: 'bar', v: '3. MATERI AJAR' }, ...materi(l.materi_ajar, 'lamp.materi_ajar'), ...lkpd(x.lkpd, 'lkpd', r.tujuan)])] };
   }
 };
 
@@ -711,7 +715,7 @@ async function buatWord(m) {
       isi.push(new D.Paragraph({ children: [], spacing: { before: 120, after: 0 } }), new D.Table({ width: { size: w * 2, type: D.WidthType.DXA }, columnWidths: [w, w], borders: { ...semua(nihil), insideHorizontal: nihil, insideVertical: nihil }, rows: [new D.TableRow({ cantSplit: true, children: [k(b.kiri), k(b.kanan)] })] }));
     }
     if (b.t === 'tabel') {
-      const uk = Math.round((b.uk || m.uk) * 2), tot = b.w.reduce((a, c) => a + c), panjang = b.rows.length < 60 && b.w.length === 2; const isiKol = b.w.map(() => 0);
+      const uk = Math.round((b.uk || m.uk) * 2), tot = b.w.reduce((a, c) => a + c), panjang = b.belah || (b.rows.length < 60 && b.w.length === 2); const isiKol = b.w.map(() => 0);
       isi.push(new D.Table({ width: { size: tot, type: D.WidthType.DXA }, columnWidths: b.w, layout: D.TableLayoutType.FIXED, rows: b.rows.map((r, i) => {
         let kol = 0; const vt = r.find(c => c.vt && !c.rs), terisi = isiKol.map(v => v > 0); isiKol.forEach((v, q) => { if (v) isiKol[q]--; });
         return new D.TableRow({ tableHeader: i < (b.kepala || 0), cantSplit: !panjang, height: b.tinggi && i > 1 ? { value: Math.round(b.tinggiWord * 20), rule: D.HeightRule.ATLEAST } : vt ? { value: Math.max(620, teks(vt.isi[0]).length * 115), rule: D.HeightRule.ATLEAST } : undefined, children: r.map(c => {
@@ -988,7 +992,7 @@ const HJ = { tua: '1E4D2B', hijau: '8CCB7E', muda: 'DDF3D0', tipis: 'F6FCF1', ku
 const BAGIAN = [['pembuka', 'Pembuka'], ['tujuan', 'Tujuan Pembelajaran'], ['apersepsi', 'Apersepsi'], ['peta', 'Peta Konsep'], ['aktivitas', 'Aktivitas'], ['refleksi', 'Refleksi'], ['penutup', 'Penutup']];
 const emoji = v => str(v).match(/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u)?.[0] || '💡';
 async function buatSlide(p, d, f, manual) {
-  const { rpp, lamp, lkpd, form } = d.isi, kata = t => t.split(/\s+/).length, bersih = t => t.replace(/^\s*(\d+[.)]|[•\-])\s*/, '');
+  const { rpp, lamp, lkpd, form } = isiRPP(d, f.pert), kata = t => t.split(/\s+/).length, bersih = t => t.replace(/^\s*(\d+[.)]|[•\-])\s*/, '');
   const isi = await mintaAI('Menyusun slide presentasi', `Anda adalah seorang ahli desain presentasi dan pendidik profesional. Buatkan isi slide presentasi yang menarik, sistematis, dan mudah dipahami untuk ${konteks(p)}, topik "${form.topik}", berdasarkan materi berikut.
 
 MATERI AJAR:
@@ -1102,8 +1106,8 @@ Ketentuan:
 - Desain warna slide hijau muda kombinasi kuning
 
 Struktur slide yang dihasilkan:
-1. Slide pembuka (judul: ${d.topik}, nama: ${f.nama})
-2. Tujuan Pembelajaran (tujuan pembelajaran yaitu ${d.isi.rpp.tujuan.join(' ')})
+1. Slide pembuka (judul: ${isiRPP(d, f.pert).form.topik}, nama: ${f.nama})
+2. Tujuan Pembelajaran (tujuan pembelajaran yaitu ${isiRPP(d, f.pert).rpp.tujuan.join(' ')})
 3. Apersepsi / pengantar (Pertanyaan Pemantik ${f.pemantik ? `yaitu ${f.pemantik}` : 'yang sesuai dengan materi'})
 4. Peta konsep materi
 5. Penjelasan inti (dibagi beberapa slide)
@@ -1285,6 +1289,51 @@ Bentuk JSON (satu entri untuk setiap kode, kode ditulis persis):
   }, manual);
   return simpanDok('kktp', sem, { rows, interval: KOLOM_KKTP.map(k => k[2]), sidik: sidikTP(tp) });
 }
+// ---------- RPP: 1 pertemuan, 1 TP untuk banyak pertemuan, atau 1 bab ----------
+const JENIS_RPP = { satu: '1 pertemuan', tp: '1 TP untuk banyak pertemuan', bab: '1 bab' }, TAHAP = ['Memahami', 'Mengaplikasikan', 'Merefleksi'];
+const SOAL_AWAL = ['Lisan', 'Esai', 'Uraian', 'Pilihan ganda'], SOAL_AKHIR = [...SOAL_AWAL, 'Proyek, karya, atau produk', 'Praktik'];
+const waktuRPP = f => `${(f.pert || 1) * f.jp} x ${f.menit} Menit${f.pert ? ` (${f.pert} Pertemuan)` : ''}`;
+const buangNomor = s => s.replace(/^\s*\d+[.)]\s*/, ''), objek = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}, ambilTeks = (v, ks) => Object.fromEntries(ks.map(k => [k, strs(objek(v)[k]).join(', ')]));
+const namaTahap = t => TAHAP.find(y => str(t).toLowerCase().startsWith(y.toLowerCase().slice(0, 6))) || str(t);
+const syaratKegiatan = (f, inti) => `- awal (${f.awal} menit): ringkas dan jelas berdasarkan tujuan pembelajaran; diawali mengucap salam, berdoa, dan mengecek kehadiran, lalu apersepsi, motivasi, dan pengondisian yang membangun semangat serta keterhubungan dengan pengalaman murid.
+- inti (tepat ${inti} menit): tahap Memahami, Mengaplikasikan, lalu Merefleksi. Sintaks lengkap model pembelajaran diintegrasikan dengan tahap itu; satu tahap boleh muncul lebih dari sekali dengan sintaks berbeda, dan semua sintaks harus tercakup. Tiap entri memiliki minimal 4 langkah berisi aktivitas konkret guru dan/atau murid, memuat metode yang dipilih, dan DPL yang digali ditulis dalam tanda kurung di akhir kalimat. Jumlah "menit" semua entri = ${inti}.
+- penutup (${f.penutup} menit): menyimpulkan materi, memberikan umpan balik, merencanakan kegiatan selanjutnya, doa, lalu salam.
+- prinsip: pilih yang sesuai dari Berkesadaran, Bermakna, Menggembirakan (tidak harus ketiganya).
+- Bahasa formal dan sistematis. Gunakan kata "Murid" atau "Guru" dalam menyusun aktivitas. Jangan memberi nomor di dalam teks langkah.`;
+const SYARAT_LKPD = `- LKPD mengembangkan DPL di atas, mengacu pada tujuan di atas, dan isinya sesuai kegiatan inti. Sintaks model diintegrasikan dengan tahap pengalaman belajar mendalam.
+- petunjuk: langkah mengerjakan; alat: alat yang dibutuhkan; cara_menjawab: cara menjawab.
+- tahap: urut Memahami, Mengaplikasikan, Merefleksi, dan mencakup semua sintaks. "bacaan" adalah teks atau deskripsi yang diamati murid, "kegiatan" instruksi kerja yang jelas, "soal" pertanyaan yang dijawab murid.
+- Memahami: sajikan bacaan ringkas dan minimal 3 soal pemahaman. Mengaplikasikan: tugas kasus nyata sesuai kehidupan murid dengan instruksi yang jelas. Merefleksi: 2–3 soal refleksi tentang proses belajar, kesulitan, dan rencana perbaikan.
+- penyemangat: ucapan penyemangat; cek: 3–5 pernyataan cek pemahaman diri yang diawali "Saya".
+- Bahasa LKPD komunikatif sesuai jenjang. Isi harus utuh, bukan kerangka. Jangan merujuk gambar yang tidak ada; ganti dengan deskripsi atau benda nyata.`;
+const syaratRubrik = (dpl, awal) => `- soal: tepat 5 soal asesmen awal ${awal ? `berbentuk ${awal.toLowerCase()}` : 'sesuai bentuk asesmen awal di atas'}, lengkap dengan jawaban. "opsi" diisi 4 pilihan tanpa huruf A–D hanya bila pilihan ganda; selain itu array kosong.
+- sikap, pengetahuan, keterampilan: rubrik 4 skala (s4 sangat baik … s1 perlu bimbingan), masing-masing 3–4 aspek dengan deskripsi yang dapat diamati. Aspek sikap harus sesuai DPL: ${dpl.join(', ')}.`;
+const B_KEGIATAN = '"awal":{"prinsip":"","langkah":[""]},"inti":[{"tahap":"Memahami","sintaks":"","menit":0,"prinsip":"","langkah":["","","",""]}],"penutup":{"prinsip":"","langkah":[""]}', B_ASESMEN = '"asesmen":{"awal":{"jenis":"","bentuk":"","teknik":""},"proses":{"jenis":"","bentuk":"","teknik":""},"akhir":{"jenis":"","bentuk":"","teknik":""}}';
+const B_LKPD = '{"judul":"","petunjuk":[""],"alat":"","cara_menjawab":"","tahap":[{"tahap":"Memahami","sintaks":"","bacaan":"","kegiatan":[""],"soal":["","",""]}],"penyemangat":"","cek":[""]}', B_RUBRIK = '"soal":[{"soal":"","opsi":[],"jawaban":""}],"sikap":[{"aspek":"","s4":"","s3":"","s2":"","s1":""}],"pengetahuan":[{"aspek":"","s4":"","s3":"","s2":"","s1":""}],"keterampilan":[{"aspek":"","s4":"","s3":"","s2":"","s1":""}]', B_MURID = '"murid":{"pengetahuan_awal":"","minat":"","kebutuhan":""},"materi":{"faktual":"","konseptual":"","prosedural":"","metakognitif":""},"dpl":[""],"cp":"","lintas":[""]';
+function olahKegiatan(j, inti, salah) {
+  const keg = v => ({ prinsip: strs(objek(v).prinsip).join(', '), langkah: strs(objek(v).langkah).map(buangNomor) }), x = { awal: keg(j.awal), inti: arr(j.inti).map(t => ({ ...keg(t), tahap: namaTahap(objek(t).tahap), sintaks: str(objek(t).sintaks), menit: Math.max(1, Math.round(+objek(t).menit || 1)) })), penutup: keg(j.penutup) };
+  if (!x.inti.length) throw new Error('Jawaban AI bukan format yang diminta: kegiatan inti kosong.');
+  for (const t of TAHAP) if (!x.inti.some(y => y.tahap === t)) salah.push(`Tahap ${t} belum ada di kegiatan inti.`);
+  x.inti.forEach(t => { if (t.langkah.length < 4) salah.push(`Tahap ${t.tahap} (${t.sintaks}) harus memiliki minimal 4 langkah.`); });
+  if (!x.awal.langkah.length || !x.penutup.langkah.length) salah.push('Kegiatan awal dan penutup wajib diisi.');
+  // pastikan jumlah menit inti selalu tepat
+  const jml = x.inti.reduce((a, t) => a + t.menit, 0); if (jml !== inti) { let s = inti; x.inti.forEach((t, i) => { t.menit = i === x.inti.length - 1 ? s : Math.max(1, Math.round(t.menit / jml * inti)); s -= t.menit; }); const z = x.inti.at(-1); while (z.menit < 1) { x.inti.reduce((a, b) => b.menit > a.menit ? b : a).menit--; z.menit++; } }
+  return x;
+}
+const olahDasar = (j, form, salah) => { const x = { murid: ambilTeks(j.murid, ['pengetahuan_awal', 'minat', 'kebutuhan']), materi: ambilTeks(j.materi, ['faktual', 'konseptual', 'prosedural', 'metakognitif']), dpl: dimensi(j.dpl), cp: str(j.cp) || form.cp, lintas: strs(j.lintas), kemitraan: str(j.kemitraan), lingkungan: str(j.lingkungan), digital: str(j.digital), asesmen: Object.fromEntries(['awal', 'proses', 'akhir'].map(k => [k, ambilTeks(objek(j.asesmen)[k], ['jenis', 'bentuk', 'teknik'])])) }; if (!x.dpl.length) salah.push('DPL belum dipilih dari daftar.'); return x; };
+const olahSoal = v => arr(v).map(objek).map(s => ({ soal: buangNomor(str(s.soal)), opsi: strs(s.opsi).map(o => o.replace(/^[A-Ea-e][.)]\s*/, '')), jawaban: str(s.jawaban) })).filter(s => s.soal), olahMateri = v => arr(v).map(objek).map(m => ({ judul: str(m.judul), isi: str(m.isi) })).filter(m => m.isi);
+function olahRubrik(j, salah) {
+  const rb = k => arr(j[k]).map(objek).map(a => ({ aspek: str(a.aspek), s4: str(a.s4), s3: str(a.s3), s2: str(a.s2), s1: str(a.s1) })), x = { soal: olahSoal(j.soal), sikap: rb('sikap'), pengetahuan: rb('pengetahuan'), keterampilan: rb('keterampilan') };
+  if (x.soal.length !== 5) salah.push(`Soal asesmen awal harus 5 butir, bukan ${x.soal.length}.`); for (const k of ['sikap', 'pengetahuan', 'keterampilan']) { if (!x[k].length) salah.push(`Rubrik ${k} belum ada.`); else if (x[k].some(a => !a.s4 || !a.s3 || !a.s2 || !a.s1)) salah.push(`Rubrik ${k} belum lengkap 4 skala.`); }
+  return x;
+}
+function olahLKPD(v, topik, salah) {
+  const j = objek(v), x = { judul: str(j.judul) || topik, petunjuk: strs(j.petunjuk).map(buangNomor), alat: strs(j.alat).join(', '), cara_menjawab: strs(j.cara_menjawab).join(' '), tahap: arr(j.tahap).map(objek).map(t => ({ tahap: namaTahap(t.tahap), sintaks: str(t.sintaks), bacaan: str(t.bacaan), kegiatan: strs(t.kegiatan).map(buangNomor), soal: strs(t.soal).map(buangNomor) })), penyemangat: str(j.penyemangat), cek: strs(j.cek).map(c => c.replace(/^[☐□✓\s]+/, '')) };
+  if (!x.tahap.length) throw new Error('Jawaban AI bukan format yang diminta: tahap LKPD kosong.');
+  const n = t => x.tahap.filter(y => y.tahap === t).reduce((a, y) => a + y.soal.length, 0);
+  for (const t of TAHAP) if (!x.tahap.some(y => y.tahap === t)) salah.push(`Tahap ${t} belum ada di LKPD.`); if (n('Memahami') < 3) salah.push('Tahap Memahami di LKPD minimal 3 soal.'); if (!n('Mengaplikasikan')) salah.push('Tahap Mengaplikasikan butuh minimal 1 soal/tugas.'); if (n('Merefleksi') < 2 || n('Merefleksi') > 3) salah.push('Tahap Merefleksi di LKPD harus 2–3 soal.');
+  return x;
+}
 async function buatRPP(p, form, manual, id) {
   const inti = form.jp * form.menit - form.awal - form.penutup, dasar = `${konteks(p)}, semester ${SEM[form.sem]}, topik "${form.topik}", alokasi waktu ${form.jp} x ${form.menit} menit`;
   const rpp = await mintaAI('Menyusun RPP (1 dari 3)', `Tuliskan Perencanaan Pembelajaran Mendalam (RPM) untuk satu pertemuan: ${dasar}.
@@ -1295,27 +1344,17 @@ Ketentuan:
 - murid: uraikan pengetahuan awal, minat belajar, dan kebutuhan belajar murid.
 - materi: faktual, konseptual, prosedural, metakognitif.
 - dpl: pilih yang sesuai dari ${DPL.join(' | ')}.
-- tujuan: 2–3 tujuan pembelajaran yang dapat dikuasai dalam satu pertemuan, mencakup level kognitif yang sesuai, diawali "Murid dapat".
+- lintas: lintas disiplin ilmu yang terkait. topik: topik pembelajaran.
+- tujuan: 2–3 tujuan pembelajaran berdasarkan CP yang merinci kompetensi yang harus dikuasai murid dalam satu pertemuan sesuai alokasi waktu, mencakup level kognitif mengingat/memahami/menerapkan/menganalisis/merefleksi/mencipta, diawali "Murid dapat".
 - praktik: pendekatan Pembelajaran Mendalam, model ${form.model ? `"${form.model}"` : 'pembelajaran yang paling sesuai'} beserta sintaks lengkapnya, dan metode.
-- awal (${form.awal} menit): ringkas dan jelas; diawali salam, doa, dan cek kehadiran, lalu apersepsi, motivasi, dan pengondisian yang terhubung dengan pengalaman murid.
-- inti (tepat ${inti} menit): tahap Memahami, Mengaplikasikan, lalu Merefleksi. Setiap sintaks model ditempatkan pada salah satu tahap itu; satu tahap boleh muncul lebih dari sekali dengan sintaks berbeda. Semua sintaks harus tercakup. Tiap entri memiliki minimal 4 langkah berisi aktivitas konkret guru dan/atau murid, memuat metode yang dipilih, dan DPL yang digali ditulis dalam tanda kurung di akhir kalimat. Jumlah "menit" semua entri = ${inti}.
-- penutup (${form.penutup} menit): menyimpulkan, umpan balik, rencana kegiatan selanjutnya, doa, dan salam.
-- prinsip: pilih yang sesuai dari Berkesadaran, Bermakna, Menggembirakan (tidak harus ketiganya).
-- asesmen awal, proses, dan akhir: jenis, bentuk, dan teknik.
-- Bahasa formal dan sistematis. Gunakan kata "murid". Jangan memberi nomor di dalam teks langkah.
+- kemitraan, lingkungan, dan digital (pemanfaatan digital) diuraikan konkret.
+${syaratKegiatan(form, inti)}
+- asesmen awal, proses, dan akhir: jenis, bentuk, dan teknik.${form.soalAwal ? ` Bentuk asesmen awal: ${form.soalAwal.toLowerCase()}.` : ''}
 
 Bentuk JSON:
-{"murid":{"pengetahuan_awal":"","minat":"","kebutuhan":""},"materi":{"faktual":"","konseptual":"","prosedural":"","metakognitif":""},"dpl":[""],"cp":"","lintas":[""],"tujuan":[""],"topik":"","praktik":{"pendekatan":"","model":"","sintaks":[""],"metode":[""]},"kemitraan":"","lingkungan":"","digital":"","awal":{"prinsip":"","langkah":[""]},"inti":[{"tahap":"Memahami","sintaks":"","menit":0,"prinsip":"","langkah":["","","",""]}],"penutup":{"prinsip":"","langkah":[""]},"asesmen":{"awal":{"jenis":"","bentuk":"","teknik":""},"proses":{"jenis":"","bentuk":"","teknik":""},"akhir":{"jenis":"","bentuk":"","teknik":""}}}`, j => {
-    const salah = [], o = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}, ambil = (v, ks) => Object.fromEntries(ks.map(k => [k, strs(o(v)[k]).join(', ')])), tahap = ['Memahami', 'Mengaplikasikan', 'Merefleksi'];
-    const keg = v => ({ prinsip: strs(o(v).prinsip).join(', '), langkah: strs(o(v).langkah) }), bersih = s => s.replace(/^\s*\d+[.)]\s*/, '');
-    const x = { murid: ambil(j.murid, ['pengetahuan_awal', 'minat', 'kebutuhan']), materi: ambil(j.materi, ['faktual', 'konseptual', 'prosedural', 'metakognitif']), dpl: dimensi(j.dpl), cp: str(j.cp) || form.cp, lintas: strs(j.lintas), tujuan: strs(j.tujuan).map(bersih), topik: str(j.topik) || form.topik, praktik: { ...ambil(j.praktik, ['pendekatan', 'model']), sintaks: strs(o(j.praktik).sintaks).map(bersih), metode: strs(o(j.praktik).metode) }, kemitraan: str(j.kemitraan), lingkungan: str(j.lingkungan), digital: str(j.digital), awal: keg(j.awal), penutup: keg(j.penutup),
-      inti: arr(j.inti).map(t => ({ ...keg(t), tahap: tahap.find(y => str(t.tahap).toLowerCase().startsWith(y.toLowerCase().slice(0, 6))) || str(t.tahap), sintaks: str(t.sintaks), menit: Math.max(1, Math.round(+t.menit || 1)) })), asesmen: Object.fromEntries(['awal', 'proses', 'akhir'].map(k => [k, ambil(o(j.asesmen)[k], ['jenis', 'bentuk', 'teknik'])])) };
-    if (!x.inti.length) throw new Error('Jawaban AI bukan format yang diminta: kegiatan inti kosong.');
-    for (const t of tahap) if (!x.inti.some(y => y.tahap === t)) salah.push(`Tahap ${t} belum ada di kegiatan inti.`);
-    x.inti.forEach(t => { if (t.langkah.length < 4) salah.push(`Tahap ${t.tahap} (${t.sintaks}) harus memiliki minimal 4 langkah.`); });
-    if (x.tujuan.length < 2 || x.tujuan.length > 3) salah.push('Tujuan pembelajaran harus 2–3 butir.'); if (!x.dpl.length) salah.push('DPL belum dipilih dari daftar.'); if (!x.awal.langkah.length || !x.penutup.langkah.length) salah.push('Kegiatan awal dan penutup wajib diisi.');
-    // pastikan jumlah menit inti selalu tepat
-    const jml = x.inti.reduce((a, t) => a + t.menit, 0); if (jml !== inti) { let s = inti; x.inti.forEach((t, i) => { t.menit = i === x.inti.length - 1 ? s : Math.max(1, Math.round(t.menit / jml * inti)); s -= t.menit; }); const z = x.inti.at(-1); while (z.menit < 1) { x.inti.reduce((a, b) => b.menit > a.menit ? b : a).menit--; z.menit++; } }
+{${B_MURID},"tujuan":[""],"topik":"","praktik":{"pendekatan":"","model":"","sintaks":[""],"metode":[""]},"kemitraan":"","lingkungan":"","digital":"",${B_KEGIATAN},${B_ASESMEN}}`, j => {
+    const salah = [], x = { ...olahDasar(j, form, salah), tujuan: strs(j.tujuan).map(buangNomor), topik: str(j.topik) || form.topik, praktik: { ...ambilTeks(j.praktik, ['pendekatan', 'model']), sintaks: strs(objek(j.praktik).sintaks).map(buangNomor), metode: strs(objek(j.praktik).metode) }, ...olahKegiatan(j, inti, salah) };
+    if (x.tujuan.length < 2 || x.tujuan.length > 3) salah.push('Tujuan pembelajaran harus 2–3 butir.');
     return { isi: x, salah };
   }, manual);
   const ringkasan = `RPP yang sudah disusun:
@@ -1324,42 +1363,116 @@ Model: ${rpp.praktik.model}; sintaks: ${rpp.praktik.sintaks.join(' | ')}
 DPL: ${rpp.dpl.join(', ')}
 Kegiatan inti: ${rpp.inti.map(t => `${t.tahap} (${t.sintaks}): ${t.langkah.join(' ')}`).join('\n')}
 Asesmen: ${JSON.stringify(rpp.asesmen)}`;
-  const lamp = await mintaAI('Menyusun lampiran asesmen dan materi ajar (2 dari 3)', `Buat lampiran RPP untuk ${dasar}.
+  const lamp = await mintaAI('Menyusun lampiran asesmen dan materi ajar (2 dari 3)', `Buat lampiran RPP untuk ${dasar}, berdasarkan asesmen awal, proses, dan akhir berikut.
 ${ringkasan}
 
 Ketentuan:
-- soal: tepat 5 soal asesmen awal sesuai bentuk asesmen awal di atas, lengkap dengan jawaban. "opsi" diisi 4 pilihan tanpa huruf A–D hanya bila pilihan ganda; selain itu array kosong.
-- sikap, pengetahuan, keterampilan: rubrik 4 skala (s4 sangat baik … s1 perlu bimbingan), masing-masing 3–4 aspek dengan deskripsi yang dapat diamati. Aspek sikap harus sesuai DPL: ${rpp.dpl.join(', ')}.
+${syaratRubrik(rpp.dpl, form.soalAwal)}
 - materi_ajar: bahan ajar lengkap dan akurat sesuai jenjang, 3–5 bagian, tiap "isi" 1–3 paragraf dengan contoh, siap dibaca murid.
 
 Bentuk JSON:
-{"soal":[{"soal":"","opsi":[],"jawaban":""}],"sikap":[{"aspek":"","s4":"","s3":"","s2":"","s1":""}],"pengetahuan":[{"aspek":"","s4":"","s3":"","s2":"","s1":""}],"keterampilan":[{"aspek":"","s4":"","s3":"","s2":"","s1":""}],"materi_ajar":[{"judul":"","isi":""}]}`, j => {
-    const salah = [], rb = k => arr(j[k]).map(a => ({ aspek: str(a.aspek), s4: str(a.s4), s3: str(a.s3), s2: str(a.s2), s1: str(a.s1) }));
-    const x = { soal: arr(j.soal).map(s => ({ soal: str(s.soal), opsi: strs(s.opsi).map(o => o.replace(/^[A-Ea-e][.)]\s*/, '')), jawaban: str(s.jawaban) })), sikap: rb('sikap'), pengetahuan: rb('pengetahuan'), keterampilan: rb('keterampilan'), materi_ajar: arr(j.materi_ajar).map(m => ({ judul: str(m.judul), isi: str(m.isi) })) };
-    if (x.soal.length !== 5) salah.push(`Soal asesmen awal harus 5 butir, bukan ${x.soal.length}.`); for (const k of ['sikap', 'pengetahuan', 'keterampilan']) { if (!x[k].length) salah.push(`Rubrik ${k} belum ada.`); else if (x[k].some(a => !a.s4 || !a.s3 || !a.s2 || !a.s1)) salah.push(`Rubrik ${k} belum lengkap 4 skala.`); } if (!x.materi_ajar.length) salah.push('Materi ajar belum ada.');
+{${B_RUBRIK},"materi_ajar":[{"judul":"","isi":""}]}`, j => {
+    const salah = [], x = { ...olahRubrik(j, salah), materi_ajar: olahMateri(j.materi_ajar) }; if (!x.materi_ajar.length) salah.push('Materi ajar belum ada.');
     return { isi: x, salah };
   }, manual);
-  const lkpd = await mintaAI('Menyusun LKPD (3 dari 3)', `Buat Lembar Kerja Peserta Didik (LKPD) yang lengkap untuk ${dasar}.
+  const lkpd = await mintaAI('Menyusun LKPD (3 dari 3)', `Buat Lembar Kerja Peserta Didik (LKPD) yang lengkap dan terstruktur untuk ${dasar}.
 ${ringkasan}
 
 Ketentuan:
-- LKPD mengembangkan DPL di atas dan isinya sesuai kegiatan inti. Sintaks model diintegrasikan dengan tahap pengalaman belajar mendalam.
-- petunjuk: langkah mengerjakan; alat: alat yang dibutuhkan; cara_menjawab: cara menjawab.
-- tahap: urut Memahami, Mengaplikasikan, Merefleksi, dan mencakup semua sintaks. "bacaan" adalah teks atau deskripsi yang diamati murid, "kegiatan" instruksi kerja yang jelas, "soal" pertanyaan yang dijawab murid.
-- Memahami: sajikan bacaan ringkas dan minimal 3 soal pemahaman. Mengaplikasikan: tugas kasus nyata sesuai kehidupan murid dengan instruksi yang jelas. Merefleksi: 2–3 soal refleksi tentang proses belajar, kesulitan, dan rencana perbaikan.
-- penyemangat: ucapan penyemangat; cek: 3–5 pernyataan cek pemahaman diri yang diawali "Saya".
-- Bahasa komunikatif sesuai jenjang. Isi harus utuh, bukan kerangka. Jangan merujuk gambar yang tidak ada; ganti dengan deskripsi atau benda nyata.
+${SYARAT_LKPD}
 
 Bentuk JSON:
-{"judul":"","petunjuk":[""],"alat":"","cara_menjawab":"","tahap":[{"tahap":"Memahami","sintaks":"","bacaan":"","kegiatan":[""],"soal":["","",""]}],"penyemangat":"","cek":[""]}`, j => {
-    const salah = [], bersih = s => s.replace(/^\s*\d+[.)]\s*/, ''), tahap = ['Memahami', 'Mengaplikasikan', 'Merefleksi'];
-    const x = { judul: str(j.judul) || form.topik, petunjuk: strs(j.petunjuk).map(bersih), alat: strs(j.alat).join(', '), cara_menjawab: strs(j.cara_menjawab).join(' '), tahap: arr(j.tahap).map(t => ({ tahap: tahap.find(y => str(t.tahap).toLowerCase().startsWith(y.toLowerCase().slice(0, 6))) || str(t.tahap), sintaks: str(t.sintaks), bacaan: str(t.bacaan), kegiatan: strs(t.kegiatan).map(bersih), soal: strs(t.soal).map(bersih) })), penyemangat: str(j.penyemangat), cek: strs(j.cek).map(c => c.replace(/^[☐□✓\s]+/, '')) };
-    if (!x.tahap.length) throw new Error('Jawaban AI bukan format yang diminta: tahap LKPD kosong.');
-    const n = t => x.tahap.filter(y => y.tahap === t).reduce((a, y) => a + y.soal.length, 0);
-    for (const t of tahap) if (!x.tahap.some(y => y.tahap === t)) salah.push(`Tahap ${t} belum ada di LKPD.`); if (n('Memahami') < 3) salah.push('Tahap Memahami di LKPD minimal 3 soal.'); if (!n('Mengaplikasikan')) salah.push('Tahap Mengaplikasikan butuh minimal 1 soal/tugas.'); if (n('Merefleksi') < 2 || n('Merefleksi') > 3) salah.push('Tahap Merefleksi di LKPD harus 2–3 soal.');
+${B_LKPD}`, j => { const salah = []; return { isi: olahLKPD(j, form.topik, salah), salah }; }, manual);
+  return simpanDok('rpp', form.sem, { form, rpp, lamp, lkpd }, form.topik, id);
+}
+// Banyak pertemuan: rancangan umum, lalu satu permintaan per pertemuan, lalu lampiran. Tiap bagian yang jadi disimpan
+// di browser, sehingga pekerjaan yang terhenti bisa dilanjutkan tanpa mengulang dari awal.
+const drafRPP = p => toko.get('draf_rpp_' + p.id);
+async function buatRPPBanyak(p, form, manual, draf = { form, pertemuan: [] }) {
+  const n = form.pert, bab = form.mode === 'bab', inti = form.jp * form.menit - form.awal - form.penutup, simpan = () => toko.set('draf_rpp_' + p.id, draf), ke = i => `(${i} dari ${n + 2})`;
+  const dasar = `${konteks(p)}, semester ${SEM[form.sem]}, ${bab ? `${form.topik} (satu bab)` : `topik "${form.topik}"`}, alokasi waktu ${n * form.jp} x ${form.menit} menit (${n} pertemuan, setiap pertemuan ${form.jp} x ${form.menit} menit)`;
+  if (!draf.rpp) {
+    draf.rpp = await mintaAI(`Menyusun rancangan ${n} pertemuan ${ke(1)}`, `Tuliskan rancangan Perencanaan Pembelajaran Mendalam (RPM) ${bab ? 'untuk satu bab' : 'dengan satu tujuan pembelajaran untuk beberapa pertemuan'}: ${dasar}.
+Capaian Pembelajaran yang dirujuk: """${form.cp}"""
+Tujuan pembelajaran di ATP: """${form.tujuan}"""
+
+Ketentuan:
+- murid: uraikan pengetahuan awal, minat belajar, dan kebutuhan belajar murid.
+- materi: faktual, konseptual, prosedural, metakognitif.
+- dpl: pilih yang sesuai dari ${DPL.join(' | ')}.
+- lintas: lintas disiplin ilmu yang terkait.
+${bab ? `- tujuan per pertemuan: 1–3 tujuan pembelajaran yang merinci kompetensi yang harus dikuasai murid dalam satu pertemuan sesuai alokasi waktu, mencakup level kognitif mengingat/memahami/menerapkan/menganalisis/merefleksi/mencipta, diawali kata "Murid". Semua tujuan di ATP di atas harus tercakup, berurutan dari yang mudah.` : `- tujuan: SATU tujuan pembelajaran saja untuk ${n} pertemuan, berdasarkan CP, mencakup level kognitif yang sesuai, diawali kata "Murid".`}
+- pertemuan: tepat ${n} entri berurutan. "topik" adalah subtopik yang dibahas di pertemuan itu${bab ? '' : ', diuraikan dari tujuan di atas'}. ${form.model ? `Model "${form.model}"` : 'Model yang paling sesuai'}, sintaks lengkapnya, dan metode ditulis untuk setiap pertemuan.
+- pendekatan: Pembelajaran Mendalam (Deep Learning). kemitraan dan lingkungan diuraikan konkret. digital: presentasi interaktif, video pembelajaran, sumber belajar digital, atau yang lainnya.
+- asesmen awal, proses, dan akhir: jenis, bentuk, dan teknik.${form.soalAwal ? ` Bentuk asesmen awal: ${form.soalAwal.toLowerCase()}.` : ''}${form.soalAkhir ? ` Bentuk asesmen akhir: ${form.soalAkhir.toLowerCase()}.` : ''}
+- Bahasa formal dan sistematis.
+
+Bentuk JSON:
+{${B_MURID},${bab ? '' : '"tujuan":"",'}"pendekatan":"","pertemuan":[{${bab ? '"tujuan":[""],' : ''}"topik":"","model":"","sintaks":[""],"metode":[""]}],"kemitraan":"","lingkungan":"","digital":"",${B_ASESMEN}}`, j => {
+      const salah = [], t = arr(j.pertemuan).map(objek).map(x => ({ tujuan: strs(x.tujuan).map(buangNomor), topik: str(x.topik).replace(/^pertemuan\s*\d+\s*[:.\-–]\s*/i, ''), model: str(x.model) || form.model, sintaks: strs(x.sintaks).map(buangNomor), metode: strs(x.metode) }));
+      if (t.length < n) throw new Error(`Jawaban AI hanya memuat ${t.length} dari ${n} pertemuan. Coba lagi.`); if (t.length > n) salah.push(`Jumlah pertemuan harus tepat ${n}.`);
+      const x = { ...olahDasar(j, form, salah), tujuan: bab ? [] : strs(j.tujuan).slice(0, 1).map(buangNomor), praktik: { pendekatan: strs(j.pendekatan).join(', '), model: [...new Set(t.slice(0, n).map(y => y.model))].join('; ') }, rancangan: t.slice(0, n) };
+      if (!bab && !x.tujuan.length) salah.push('Tujuan pembelajaran belum diisi.'); if (x.rancangan.some(y => !y.topik || !y.sintaks.length || (bab && !y.tujuan.length))) salah.push('Setiap pertemuan harus memiliki topik, model, sintaks, metode' + (bab ? ', dan tujuan.' : '.'));
+      return { isi: x, salah };
+    }, manual); simpan();
+  }
+  const R = draf.rpp, alur = R.rancangan.map((t, i) => `Pertemuan ${i + 1}: ${t.topik}${bab ? `. Tujuan: ${t.tujuan.join(' | ')}` : ''}`).join('\n');
+  for (let i = draf.pertemuan.length; i < n; i++) {
+    const t = R.rancangan[i], tujuan = bab ? t.tujuan : R.tujuan;
+    draf.pertemuan.push(await mintaAI(`Menyusun kegiatan, materi, dan LKPD pertemuan ${i + 1} ${ke(i + 2)}`, `Jabarkan PERTEMUAN ${i + 1} dari Perencanaan Pembelajaran Mendalam (RPM) ${dasar}.
+
+Alur semua pertemuan:
+${alur}
+
+Yang dijabarkan sekarang hanya pertemuan ${i + 1}:
+Topik: ${t.topik}
+Tujuan: ${tujuan.join(' | ')}
+Model: ${t.model}; sintaks: ${t.sintaks.join(' | ')}
+Metode: ${t.metode.join(', ')}
+DPL: ${R.dpl.join(', ')}
+
+Ketentuan kegiatan:
+${syaratKegiatan(form, inti)}
+- ${i ? 'Apersepsi mengaitkan dengan pertemuan sebelumnya.' : 'Ini pertemuan pertama.'} ${i < n - 1 ? 'Penutup mengantar ke topik pertemuan berikutnya.' : 'Ini pertemuan terakhir; penutup merangkum seluruh pertemuan.'}
+
+Ketentuan materi_ajar: bahan ajar lengkap dan akurat sesuai jenjang untuk pertemuan ini, 2–4 bagian, tiap "isi" 1–3 paragraf dengan contoh, siap dibaca murid.
+
+Ketentuan lkpd (Lembar Kerja Peserta Didik khusus pertemuan ini):
+${SYARAT_LKPD}
+
+Bentuk JSON:
+{${B_KEGIATAN},"materi_ajar":[{"judul":"","isi":""}],"lkpd":${B_LKPD}}`, j => {
+      const salah = [], x = { ...t, ...olahKegiatan(j, inti, salah), materi_ajar: olahMateri(j.materi_ajar), lkpd: olahLKPD(j.lkpd, t.topik, salah) }; if (!x.materi_ajar.length) salah.push('Materi ajar belum ada.');
+      return { isi: x, salah };
+    }, manual)); simpan();
+  }
+  const tugas = /proyek|praktik/i.test(form.soalAkhir || '');
+  const lamp = await mintaAI(`Menyusun lampiran asesmen ${ke(n + 2)}`, `Buat lampiran asesmen RPP untuk ${dasar}, berdasarkan asesmen awal, proses, dan akhir berikut.
+${bab ? '' : `Tujuan: ${R.tujuan.join(' | ')}\n`}${alur}
+DPL: ${R.dpl.join(', ')}
+Asesmen: ${JSON.stringify(R.asesmen)}
+
+Ketentuan:
+${syaratRubrik(R.dpl, form.soalAwal)}
+- akhir: asesmen akhir yang mencakup semua pertemuan. ${tugas ? `Berbentuk ${form.soalAkhir.toLowerCase()}: isi "tugas" dengan judul, petunjuk, minimal 4 langkah pengerjaan, dan 3–5 kriteria penilaian; "soal" array kosong.` : `Isi "soal" dengan tepat 5 soal ${form.soalAkhir ? `berbentuk ${form.soalAkhir.toLowerCase()}` : 'sesuai bentuk asesmen akhir di atas'} beserta jawaban, dan "tugas" dengan isian kosong.`}
+
+Bentuk JSON:
+{${B_RUBRIK},"akhir":{"soal":[{"soal":"","opsi":[],"jawaban":""}],"tugas":{"judul":"","petunjuk":"","langkah":[""],"kriteria":[""]}}}`, j => {
+    const salah = [], a = objek(j.akhir), g = objek(a.tugas), x = { ...olahRubrik(j, salah), akhir: { soal: tugas ? [] : olahSoal(a.soal), tugas: tugas ? { judul: str(g.judul), petunjuk: str(g.petunjuk), langkah: strs(g.langkah).map(buangNomor), kriteria: strs(g.kriteria).map(buangNomor) } : null } };
+    if (tugas ? !x.akhir.tugas.langkah.length : x.akhir.soal.length !== 5) salah.push(tugas ? 'Langkah tugas asesmen akhir belum ada.' : `Soal asesmen akhir harus 5 butir, bukan ${x.akhir.soal.length}.`);
     return { isi: x, salah };
   }, manual);
-  return simpanDok('rpp', form.sem, { form, rpp, lamp, lkpd }, form.topik, id);
+  const { rancangan, ...rpp } = R, d = await simpanDok('rpp', form.sem, { form, rpp, pertemuan: draf.pertemuan, lamp }, form.topik); toko.set('draf_rpp_' + p.id, null); return d;
+}
+// Bentuk seragam untuk slide: satu pertemuan tertentu, atau semuanya bila "ke" kosong
+function isiRPP(d, ke) {
+  const x = d.isi; if (!x.pertemuan) return x; const t = +ke ? [x.pertemuan[ke - 1] || x.pertemuan[0]] : x.pertemuan;
+  return { form: { ...x.form, topik: +ke ? t[0].topik : x.form.topik }, rpp: { ...x.rpp, tujuan: x.form.mode === 'bab' ? t.flatMap(y => y.tujuan) : x.rpp.tujuan }, lamp: { materi_ajar: t.flatMap(y => y.materi_ajar) }, lkpd: { judul: t[0].lkpd.judul, tahap: t.flatMap(y => y.lkpd.tahap) } };
+}
+// Perkiraan jumlah pertemuan dari alokasi JP di PROTA
+function kiraPertemuan(p, jp, bab, materi) {
+  const r = arr(dok('prota')?.isi.rows).filter(x => x.bab === bab && (materi == null || x.materi === materi)), jml = r.reduce((a, x) => a + (+x.jp || 0), 0);
+  return Math.min(16, Math.max(2, Math.round((jml || (materi == null ? daftarTP(p).filter(t => t.bab.no === bab).length : 1) * p.jp) / jp)));
 }
 
 // ---------- LAPISAN UI ----------
@@ -1689,18 +1802,22 @@ const HAL = {
     const list = S.docs.filter(d => d.jenis === 'rpp'), d = list.find(x => x.id === S.rpp);
     if (d) return `<div><button class="btn k" data-a="rppTutup">← Semua RPP</button></div>` + kepalaDok('RPP + LKPD', esc(d.topik), `<button class="btn h" data-a="rppHapus" data-x="${d.id}">Hapus</button><button class="btn" data-a="slideBuka" data-x="${d.id}">${d.isi.slide ? 'Buka slide' : 'Buat slide'}</button>` + tombolUnduh('rpp')) + EDIT + htmlDok(DOK.rpp(p, d));
     const tp = daftarTP(p); if (!tp.length) return kepalaDok('RPP + LKPD', '', '') + kosong('Buat ATP dulu', 'Topik dan tujuan RPP diambil dari ATP.', '<button class="btn u" data-a="menu" data-x="atp">Ke CP–ATP</button>');
-    const t0 = tp[0], jp = Math.min(2, p.jp), [aw, pn] = bagiWaktu(jp * p.menit);
-    return kepalaDok('RPP + LKPD', 'Satu pertemuan lengkap dengan asesmen, rubrik, materi ajar, dan LKPD.', '') + `<form id="fRPP" class="kaca kotak grid"><label class="s12">Tujuan pembelajaran dari ATP<select name="tp" data-c="rppTP">${tp.map((t, i) => `<option value="${i}">${t.kode} ${esc(t.materi)} (${SEM[t.sem]})</option>`).join('')}</select><span class="bantu" id="rppTujuan">${esc(t0.tujuan)}</span></label>
-    <label class="s6">Topik<input name="topik" required value="${esc(t0.materi)}"></label><label class="s6">Model pembelajaran<select name="model">${opsi('', [['', 'Pilihkan yang paling sesuai'], 'Problem Based Learning (PBL)', 'Project Based Learning (PjBL)', 'Discovery Learning', 'Inquiry Learning', 'Cooperative Learning'])}</select></label>
-    <label class="s3 d">Jumlah JP<input name="jp" type="number" min="1" max="8" required value="${jp}" data-c="rppWaktu"></label><label class="s3 d">Menit per JP<input name="menit" type="number" min="20" max="60" required value="${p.menit}" data-c="rppWaktu"></label><label class="s3 d">Kegiatan awal (menit)<input name="awal" type="number" min="1" required value="${aw}"></label><label class="s3 d">Penutup (menit)<input name="penutup" type="number" min="1" required value="${pn}"></label>
+    const mode = S.rppMode || 'satu', t0 = tp[0], jp = Math.min(2, p.jp), [aw, pn] = bagiWaktu(jp * p.menit), bab = daftarBab(p).filter(b => tp.some(t => t.bab.no === b.no)), dr = drafRPP(p), banyak = mode !== 'satu';
+    const pert = mode === 'bab' ? kiraPertemuan(p, jp, bab[0].no) : kiraPertemuan(p, jp, t0.bab.no, t0.materi), ketBab = b => tp.filter(t => t.bab.no === b).map(t => t.tujuan).join(' ');
+    return kepalaDok('RPP + LKPD', 'Lengkap dengan asesmen, rubrik, materi ajar, dan LKPD.', '') + (dr ? `<section class="kaca kotak" style="background:#FFF3D6"><h2>RPP belum selesai</h2><p style="margin:6px 0 14px">${esc(dr.form.topik)}: ${(dr.rpp ? 1 : 0) + dr.pertemuan.length} dari ${dr.form.pert + 2} bagian sudah jadi dan tersimpan di browser ini.</p><div class="baris"><button class="btn u" data-a="rppLanjut">Lanjutkan dengan AI</button><button class="btn" data-a="rppLanjut" data-m="1">Lanjutkan tanpa kunci API</button><button class="btn h" data-a="rppBuang">Buang</button></div></section>` : '') + `<div class="tab" role="group" aria-label="Jenis RPP" style="align-self:start;flex-wrap:wrap">${Object.entries(JENIS_RPP).map(([k, t]) => `<button class="${mode === k ? 'on' : ''}" aria-pressed="${mode === k}" data-a="rppMode" data-x="${k}">${t}</button>`).join('')}</div>
+    <form id="fRPP" class="kaca kotak grid"><input type="hidden" name="mode" value="${mode}">${mode === 'bab' ? `<label class="s12">Bab<select name="bab" data-c="rppBab">${bab.map(b => `<option value="${b.no}">Bab ${b.no}: ${esc(b.judul)} (${SEM[b.sem]})</option>`).join('')}</select><span class="bantu" id="rppTujuan">Mencakup ${tp.filter(t => t.bab.no === bab[0].no).length} tujuan pembelajaran dari ATP.</span></label>` : `<label class="s12">Tujuan pembelajaran dari ATP<select name="tp" data-c="rppTP">${tp.map((t, i) => `<option value="${i}">${t.kode} ${esc(t.materi)} (${SEM[t.sem]})</option>`).join('')}</select><span class="bantu" id="rppTujuan">${esc(t0.tujuan)}</span></label><label class="s12">Topik<input name="topik" required value="${esc(t0.materi)}"></label>`}
+    <label class="s6">Model pembelajaran<select name="model">${opsi('', [['', 'Pilihkan yang paling sesuai'], 'Problem Based Learning (PBL)', 'Project Based Learning (PjBL)', 'Discovery Learning', 'Inquiry Learning', 'Cooperative Learning'])}</select></label><label class="s6">Bentuk soal asesmen awal<select name="soalAwal">${opsi('', [['', 'Pilihkan yang paling sesuai'], ...SOAL_AWAL])}</select></label>
+    ${banyak ? `<label class="s6">Asesmen akhir<select name="soalAkhir">${opsi('', [['', 'Pilihkan yang paling sesuai'], ...SOAL_AKHIR])}</select></label><label class="s6">Jumlah pertemuan<input name="pert" type="number" min="2" max="16" required value="${pert}"><span class="bantu">Perkiraan dari ${dok('prota') ? 'alokasi JP di PROTA' : 'jumlah tujuan di ATP'}. Sesuaikan bila perlu.</span></label>` : ''}
+    <label class="s3 d">JP per pertemuan<input name="jp" type="number" min="1" max="8" required value="${jp}" data-c="rppWaktu"></label><label class="s3 d">Menit per JP<input name="menit" type="number" min="20" max="60" required value="${p.menit}" data-c="rppWaktu"></label><label class="s3 d">Kegiatan awal (menit)<input name="awal" type="number" min="1" required value="${aw}"></label><label class="s3 d">Penutup (menit)<input name="penutup" type="number" min="1" required value="${pn}"></label>
+    ${banyak ? '<p class="s12 bantu" style="margin:0">AI dipanggil satu kali untuk tiap pertemuan, ditambah dua kali untuk rancangan dan lampiran. Bila terhenti, misalnya karena kuota habis, bagian yang sudah jadi tidak hilang.</p>' : ''}
     <div class="s12 baris"><button class="btn u" value="api">Buat RPP dengan AI</button><button class="btn" value="manual">Tanpa kunci API</button></div></form>
-    <h2>RPP tersimpan</h2>${list.length ? `<section class="kaca kotak gulir"><table class="tb"><tbody>${list.map(x => `<tr><td><b>${esc(x.topik)}</b><br><span class="redup">Semester ${SEM[x.semester]}, ${x.isi.form.jp} x ${x.isi.form.menit} menit, ${esc(x.isi.rpp.praktik.model)}</span></td><td style="text-align:right"><button class="btn k u" data-a="rppBuka" data-x="${x.id}">Buka</button></td></tr>`).join('')}</tbody></table></section>` : '<p class="redup">Belum ada RPP.</p>'}`;
+    <h2>RPP tersimpan</h2>${list.length ? `<section class="kaca kotak gulir"><table class="tb"><tbody>${list.map(x => `<tr><td><b>${esc(x.topik)}</b><br><span class="redup">Semester ${SEM[x.semester]}, ${waktuRPP(x.isi.form).toLowerCase()}, ${esc(x.isi.rpp.praktik.model)}</span></td><td style="text-align:right"><button class="btn k u" data-a="rppBuka" data-x="${x.id}">Buka</button></td></tr>`).join('')}</tbody></table></section>` : '<p class="redup">Belum ada RPP.</p>'}`;
   },
   slide(p) {
     const list = S.docs.filter(d => d.jenis === 'rpp'), d = list.find(x => x.id === S.slide), ket = 'PowerPoint siap pakai dari materi RPP, berwarna hijau muda dan kuning.';
     if (!list.length) return kepalaDok('Slide Presentasi', ket, '') + kosong('Buat RPP dulu', 'Tujuan, materi ajar, dan aktivitas di slide diambil dari RPP dan LKPD.', '<button class="btn u" data-a="menu" data-x="rpp">Ke RPP + LKPD</button>');
     if (!d) return kepalaDok('Slide Presentasi', ket, '') + `<section class="kaca kotak gulir"><table class="tb"><tbody>${list.map(x => `<tr><td><b>${esc(x.topik)}</b><br><span class="redup">Semester ${SEM[x.semester]}${x.isi.slide ? `, ${x.isi.slide.inti.length + 7} slide` : ', belum ada slide'}</span></td><td style="text-align:right"><button class="btn k ${x.isi.slide ? 'u' : ''}" data-a="slideBuka" data-x="${x.id}">${x.isi.slide ? 'Buka' : 'Buat slide'}</button></td></tr>`).join('')}</tbody></table></section>`;
-    const s = d.isi.slide, f = s?.form || {}, form = `<form id="fSlide" class="${s ? '' : 'kaca kotak '}grid"><label class="s12">Pertanyaan pemantik<input name="pemantik" value="${esc(f.pemantik)}"><span class="bantu">Kosongkan bila ingin dibuatkan AI.</span></label><label class="s6">Nama di slide pembuka<input name="nama" required value="${esc(f.nama ?? [p.penyusun, S.sekolah.nama].filter(Boolean).join(' - '))}"></label><label class="s6">Jumlah slide penjelasan inti<select name="jumlah">${opsi(f.jumlah || 4, [3, 4, 5, 6, 7, 8].map(n => [n, `${n} slide (total ${n + 7})`]))}</select></label>
+    const s = d.isi.slide, f = s?.form || {}, form = `<form id="fSlide" class="${s ? '' : 'kaca kotak '}grid"><label class="s12">Pertanyaan pemantik<input name="pemantik" value="${esc(f.pemantik)}"><span class="bantu">Kosongkan bila ingin dibuatkan AI.</span></label><label class="s6">Nama di slide pembuka<input name="nama" required value="${esc(f.nama ?? [p.penyusun, S.sekolah.nama].filter(Boolean).join(' - '))}"></label><label class="s6">Jumlah slide penjelasan inti<select name="jumlah">${opsi(f.jumlah || 4, [3, 4, 5, 6, 7, 8].map(n => [n, `${n} slide (total ${n + 7})`]))}</select></label>${d.isi.pertemuan ? `<label class="s12">Pertemuan<select name="pert">${opsi(f.pert ?? 1, [...d.isi.pertemuan.map((t, i) => [i + 1, `Pertemuan ${i + 1}: ${t.topik}`]), [0, 'Semua pertemuan']])}</select><span class="bantu">Satu RPP menyimpan satu slide. Unduh dulu sebelum membuat slide pertemuan lain.</span></label>` : ''}
     <div class="s12 baris"><button class="btn u" value="api">${s ? 'Buat ulang dengan AI' : 'Buat slide dengan AI'}</button><button class="btn" value="manual">Tanpa kunci API</button><button type="button" class="btn" data-a="slideNotebook">Salin prompt NotebookLM</button></div></form>`;
     return '<div><button class="btn k" data-a="slideTutup">← Semua slide</button></div>' + kepalaDok('Slide Presentasi', esc(d.topik), s ? '<button class="btn u" data-a="slideUnduh">Unduh PowerPoint</button>' : '') + (s ? `<details class="kaca kotak"><summary style="cursor:pointer;font-weight:600">Buat ulang atau pakai NotebookLM</summary><div style="margin-top:14px">${form}</div></details>` + EDIT + modelSlide(s).map((o, i) => `<section style="max-width:980px"><h3 style="margin-bottom:8px">Slide ${i + 1}</h3>${htmlSlide(o)}<div class="redup" style="padding:8px 4px 10px">${htmlBagian({ v: o.vis.ide, p: `slide.${o.visPath}.ide`, lab: 'Ide visual:' })}${htmlBagian({ v: o.vis.catatan, p: `slide.${o.visPath}.catatan`, lab: 'Catatan guru:' })}</div></section>`).join('') : form);
   },
@@ -1864,6 +1981,7 @@ const timpa = d => !d || tanya('Buat ulang?', 'Isi yang sekarang, termasuk hasil
 async function masuk(u) { S.user = u; S.menu = 'dasbor'; await muatSemua(); gambar(); }
 const daftarSalah = a => a.length ? `<div class="awas" style="max-height:220px;overflow:auto"><b>${a.length} baris dilewati</b><ul style="margin:6px 0 0;padding-left:18px">${a.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : '';
 const tinjau = (judul, ket, salah, n, ya) => new Promise(ok => { const e = tirai(`<h2>${judul}</h2><p>${esc(ket)}</p>${daftarSalah(salah)}<div class="baris" style="justify-content:flex-end"><button class="btn" data-y="0">${n ? 'Batal' : 'Tutup'}</button>${n ? `<button class="btn u" data-y="1">${ya}</button>` : ''}</div>`); e.onclick = v => { const b = v.target.closest('[data-y]'); if (b) { e.remove(); ok(b.dataset.y === '1'); } }; });
+async function rppBanyak(p, f, m, draf) { try { const r = await jalanAI('Membuat RPP dan LKPD', m, () => buatRPPBanyak(p, f, m, draf)); S.rpp = r.id; gambar(); } catch (e) { gambar(); throw drafRPP(p) ? new Error(`${e.message.replace(/[.\s]*$/, '.')} Bagian yang sudah jadi tersimpan. Tekan Lanjutkan untuk meneruskan.`) : e; } }
 async function segarkanGuru(id = S.sekolah.id) { await muatDaftar(); await muatSekolah(id); gambar(true); }
 const AKSI = {
   coverGaya(x) { const c = dataCover(aktif()); c.gaya = x; c.tampil = 'app'; gambar(true); }, coverTampil(x) { dataCover(aktif()).tampil = x; gambar(true); },
@@ -1890,7 +2008,7 @@ const AKSI = {
   async unduhSekolah() { simpanBerkas(await buatLembar('Sekolah', KOL_SEKOLAH, S.daftar.map(x => [x.npsn || '', x.nama, x.kecamatan, x.gugus, x.kota, x.kepsek, x.nip]), ['Isi atau ubah kolom di lembar Sekolah, lalu unggah lewat tombol Impor Excel.', 'Sekolah dikenali dari NPSN. NPSN yang belum ada akan ditambahkan sebagai sekolah baru.', 'Sel yang kosong tidak menghapus isi yang sudah ada di aplikasi.']), 'Daftar Sekolah Majene', '.xlsx'); toast('Daftar sekolah diunduh.'); },
   async templatGuru() { simpanBerkas(await buatLembar('Guru', KOL_GURU, [], ['Isi satu guru per baris di lembar Guru. Kolom wajib: Nama Lengkap dan NPSN Sekolah.', 'NPSN tiap sekolah bisa dilihat di menu Sekolah & Gugus.', 'Kelas: 1 sampai 6 untuk guru kelas. Untuk guru mapel semua kelas, isi Agama, PJOK, atau Bahasa Inggris. Bila kosong, guru memilih sendiri saat pertama masuk.', 'Username dan Password boleh dikosongkan. Aplikasi membuatkannya dan memberi berkas daftar akun setelah impor.', 'Username: huruf, angka, titik, garis bawah, atau strip, minimal 3 huruf. Password minimal 8 karakter.']), 'Templat Impor Guru', '.xlsx'); toast('Templat diunduh.'); },
   async cepat(x) { if (IS_PREVIEW) await masuk(await db.masuk(x)); },
-  async keluar() { await simpanTunda(); try { await db.keluar(); } catch { toko.set('sesi', null); } Object.assign(S, { user: null, perangkat: [], docs: [], ringkas: [], guru: [], kalender: [], cp: [], cpBaca: null, sekolah: {}, daftar: [], rekap: {}, tunggu: [], pilih: new Set(), saring: { kec: '', gugus: '', cari: '' }, aktif: null, form: null, kalDraf: null, kalTahun: null, rpp: null, slide: null, cover: null, ai: {}, kaldikTahun: null }); gambar(); },
+  async keluar() { await simpanTunda(); try { await db.keluar(); } catch { toko.set('sesi', null); } Object.assign(S, { user: null, perangkat: [], docs: [], ringkas: [], guru: [], kalender: [], cp: [], cpBaca: null, sekolah: {}, daftar: [], rekap: {}, tunggu: [], pilih: new Set(), saring: { kec: '', gugus: '', cari: '' }, aktif: null, form: null, kalDraf: null, kalTahun: null, rpp: null, slide: null, cover: null, rppMode: 'satu', ai: {}, kaldikTahun: null }); gambar(); },
   async menu(x) { await simpanTunda(); $('.tirai')?.remove(); S.menu = x; S.form = null; S.rpp = null; S.slide = null; if (x === 'atur') { S.ai = {}; for (const k of aktifAI()) if (Date.now() - (toko.get('daftar_' + k)?.t || 0) > UMUR_DAFTAR) ambilModel(k, simpananAI()[k].kunci).then(() => S.menu === 'atur' && gambarAI(k)).catch(() => { /* daftar lama tetap dipakai */ }); } if (S.user.role === 'admin' && ['dasbor', 'guru', 'sekolah'].includes(x)) await muatDaftar(); if (x === 'kalender') S.kalDraf = null; if (x === 'kaldik') S.kalender = await db.list('kalender'); if (x === 'cp') S.cpBaca = null; if (x === 'cp' || x === 'data') S.cp = await db.list('cp').catch(() => S.cp); gambar(); },
   lain() { const e = tirai(`<div class="baris antar"><h2>Menu</h2><button class="btn k" data-t>Tutup</button></div><div>${menuSaya().filter(m => !['dasbor', 'atp', 'prosem', 'rpp'].includes(m[0])).map(tombolNav).join('')}<button class="nav" data-a="keluar">${ik('keluar')}Keluar</button></div>`); e.addEventListener('click', v => { if (v.target === e || v.target.closest('[data-t]')) e.remove(); }); },
   bulan(x) { S.geserBulan = (S.geserBulan || 0) + +x; gambar(true); },
@@ -1913,6 +2031,9 @@ const AKSI = {
   async unduhExcel() { await simpanTunda(); const m = DOK.prosem(aktif(), dok('prota')); toast('Menyiapkan berkas Excel…'); simpanBerkas(await buatExcel(m), m.nama, '.xlsx'); toast('Berkas Excel diunduh.'); },
   async tpTambah(x) { const d = dok('atp'), k = x.split('.'), i = +k.pop(), a = get(d.isi, k.join('.')); a.splice(i + 1, 0, { ...salin(a[i]), tujuan: 'Murid dapat ' }); await simpanDok('atp', 0, d.isi); gambar(true); },
   async tpHapus(x) { const d = dok('atp'), k = x.split('.'), i = +k.pop(), a = get(d.isi, k.join('.')); if (a.length < 2) throw new Error('Setiap bab harus memiliki minimal satu TP.'); if (!await tanya('Hapus TP ini?', a[i].tujuan)) return; a.splice(i, 1); await simpanDok('atp', 0, d.isi); gambar(true); },
+  rppMode(x) { S.rppMode = x; gambar(true); },
+  async rppLanjut(x, m) { const p = aktif(), dr = drafRPP(p); if (!dr || !await pastiAI(m)) return; await rppBanyak(p, dr.form, m, dr); },
+  async rppBuang() { if (!await tanya('Buang RPP yang belum selesai?', 'Bagian yang sudah dibuat AI akan hilang.', 'Buang')) return; toko.set('draf_rpp_' + aktif().id, null); gambar(true); },
   rppBuka(x) { S.rpp = x; gambar(); }, async rppTutup() { await simpanTunda(); S.rpp = null; gambar(); },
   async rppHapus(x) { if (!await tanya('Hapus RPP ini?', 'RPP, lampiran, dan LKPD akan dihapus permanen.')) return; await simpanTunda(); await db.hapus('dokumen', x); S.docs = S.docs.filter(d => d.id !== x); S.ringkas = S.ringkas.filter(d => d.id !== x); S.rpp = null; gambar(); },
   async slideBuka(x) { await simpanTunda(); S.menu = 'slide'; S.slide = x; gambar(); }, async slideTutup() { await simpanTunda(); S.slide = null; gambar(); },
@@ -1984,8 +2105,9 @@ const UBAH = {
   saringKelas: e => { S.saringKelas = e.value; gambar(true); },
   kelas: e => { const f = e.form; f.fase.innerHTML = opsi('', [faseDari(+e.value)]); f.menit.value = menitDari(+e.value); isiCP(f); },
   cpOto: e => isiCP(e.form),
-  rppTP: e => { const t = daftarTP(aktif())[+e.value]; e.form.topik.value = t.materi; $('#rppTujuan').textContent = t.tujuan; },
-  rppWaktu: e => { const f = e.form, [a, b] = bagiWaktu(f.jp.value * f.menit.value); f.awal.value = a; f.penutup.value = b; },
+  rppTP: e => { const p = aktif(), t = daftarTP(p)[+e.value], f = e.form; f.topik.value = t.materi; $('#rppTujuan').textContent = t.tujuan; if (f.pert) f.pert.value = kiraPertemuan(p, +f.jp.value || 1, t.bab.no, t.materi); },
+  rppBab: e => { const p = aktif(), f = e.form; $('#rppTujuan').textContent = `Mencakup ${daftarTP(p).filter(t => t.bab.no === +e.value).length} tujuan pembelajaran dari ATP.`; f.pert.value = kiraPertemuan(p, +f.jp.value || 1, +e.value); },
+  rppWaktu: e => { const f = e.form, [a, b] = bagiWaktu(f.jp.value * f.menit.value); f.awal.value = a; f.penutup.value = b; if (e.name === 'jp' && f.bab) UBAH.rppBab(f.bab); else if (e.name === 'jp' && f.pert) { const t = daftarTP(aktif())[+f.tp.value]; f.pert.value = kiraPertemuan(aktif(), +e.value || 1, t.bab.no, t.materi); } },
   aiModel: async e => { const k = e.dataset.x, lama = modelAI(k); if (e.value === '__lain__') { S.ai[k] = { ...S.ai[k], ketik: 1 }; gambarAI(k); $(`[data-ai="${k}"] [name=model]`).focus(); return; } ubahAI(k, { model: e.value }); if (!simpananAI()[k].kunci) return gambarAI(k, 'Model dipilih. Isi kunci API untuk memakainya.'); if (!await ujiAI(k) && lama !== modelAI(k)) gambarAI(k, `${S.ai[k].t} Model sebelumnya: ${lama}.`, true); },
   aiAktif: e => { ubahAI(e.dataset.x, { mati: !e.checked }); gambar(true); },
   kaldikTahun: e => { S.kaldikTahun = e.value; gambar(); },
@@ -2025,13 +2147,15 @@ const KIRIM = {
     S.form = null; await pilihPerangkat(r.id); S.menu = dok('atp') ? 'data' : 'atp'; gambar(); toast('Data perangkat disimpan.');
   },
   async fRPP(d, m) {
-    const p = aktif(), t = daftarTP(p)[+d.tp], f = { topik: d.topik, model: d.model, jp: +d.jp, menit: +d.menit, awal: +d.awal, penutup: +d.penutup, sem: t.sem, cp: t.cp, tujuan: t.tujuan };
+    const p = aktif(), semua = daftarTP(p), bab = d.mode === 'bab', t = bab ? semua.find(x => x.bab.no === +d.bab) : semua[+d.tp], isi = bab ? semua.filter(x => x.bab.no === +d.bab) : [t], banyak = d.mode !== 'satu';
+    const f = { topik: bab ? `Bab ${t.bab.no}: ${t.bab.judul}` : d.topik, model: d.model, soalAwal: d.soalAwal, jp: +d.jp, menit: +d.menit, awal: +d.awal, penutup: +d.penutup, sem: t.sem, cp: [...new Set(isi.map(x => str(x.cp)))].join('\n'), tujuan: isi.map(x => x.tujuan).join('\n'), ...(banyak && { mode: d.mode, pert: +d.pert, soalAkhir: d.soalAkhir }) };
     if (f.jp * f.menit - f.awal - f.penutup < 15) throw new Error('Waktu kegiatan inti kurang dari 15 menit. Kurangi waktu awal atau penutup.');
-    if (!await pastiAI(m)) return; const r = await jalanAI('Membuat RPP dan LKPD', m, () => buatRPP(p, f, m)); S.rpp = r.id; gambar();
+    if (!await pastiAI(m)) return; if (banyak) { if (drafRPP(p) && !await tanya('Mulai RPP baru?', 'RPP yang belum selesai akan diganti.', 'Mulai baru')) return; toko.set('draf_rpp_' + p.id, null); return rppBanyak(p, f, m); }
+    const r = await jalanAI('Membuat RPP dan LKPD', m, () => buatRPP(p, f, m)); S.rpp = r.id; gambar();
   },
   async fSlide(d, m) {
     const p = aktif(), x = S.docs.find(y => y.id === S.slide); if (!await pastiAI(m) || !await timpa(x.isi.slide)) return;
-    await jalanAI('Membuat slide presentasi', m, () => buatSlide(p, x, { pemantik: d.pemantik, nama: d.nama, jumlah: +d.jumlah }, m)); gambar();
+    await jalanAI('Membuat slide presentasi', m, () => buatSlide(p, x, { pemantik: d.pemantik, nama: d.nama, jumlah: +d.jumlah, ...(d.pert != null && { pert: +d.pert }) }, m)); gambar();
   },
   async fCP(d) {
     const B = S.cpBaca, pilih = Object.entries(d).filter(([k]) => /^m\d+$/.test(k)).map(x => x[1]); if (!pilih.length) throw new Error('Centang minimal satu mapel.');
