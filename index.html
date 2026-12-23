@@ -60,6 +60,7 @@ position:fixed;inset:0;z-index:999999;background:#FBF2EA;color:var(--tinta);font
 #pa .tab{display:inline-flex;gap:4px;padding:4px;border-radius:16px;background:#fff;box-shadow:var(--timbul)}#pa .tab button{border:0;background:none;border-radius:12px;padding:8px 16px;font-weight:600;font-size:14px;color:var(--redup)}#pa .tab button.on{background:var(--muda);color:var(--navy)}
 /* lembar dokumen */
 #pa .lembar{background:#fff;border:1px solid #fff;box-shadow:var(--timbul);border-radius:20px;padding:26px;overflow-x:auto;font:14px/1.5 Arial,Helvetica,sans-serif;color:#111}
+#pa .lembar.bk-ceria{border:3px solid #8A6CD6;outline:1px solid rgba(138,108,214,.4);outline-offset:-9px}#pa .lembar.bk-formal{border:3px solid #14315C;outline:2px solid #C39A3B;outline-offset:-9px;border-radius:6px}#pa .lembar.bk-gambar{border:3px solid #A79BB5}
 #pa .lembar .jd{text-align:center;font-weight:700;font-size:18px}#pa .lembar .sb{text-align:center;font-weight:700;margin-bottom:12px}
 #pa .lembar .bar{background:#1F4E78;color:#fff;font-weight:700;padding:6px 10px;margin:18px 0 10px}
 #pa .lembar table.d{border-collapse:collapse;width:100%;margin:0 0 14px}#pa .lembar table.d td{border:1px solid #7f8c98;padding:6px 8px;vertical-align:top}
@@ -678,7 +679,7 @@ function htmlBagian(x) {
   return x.lab ? `<div style="margin-bottom:4px"><b>${esc(x.lab)}</b> ${isi}</div>` : isi;
 }
 function htmlDok(m, aksi) {
-  return `<div class="lembar${m.garis ? ' hitam' : ''}"${m.font ? ` style="font-family:'${m.font}',serif"` : ''}>${m.blok.map(b => {
+  return `<div class="lembar${m.garis ? ' hitam' : ''}${m.pakaiBingkai ? ' bk-' + setelanBingkai().gaya : ''}"${m.font ? ` style="font-family:'${m.font}',serif"` : ''}>${m.blok.map(b => {
     if (b.t === 'jd' || b.t === 'sb') return `<div class="${b.t}">${esc(b.v)}</div>`;
     if (b.t === 'bar') return `<div class="bar">${esc(b.v)}</div>`;
     if (b.t === 'id') return `<table class="id" style="margin:0 0 14px"><tbody>${b.rows.map(r => `<tr><td>${b.biasa ? esc(r[0]) : `<b>${esc(r[0])}</b>`}</td><td>:</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>`;
@@ -748,8 +749,9 @@ async function buatWord(m) {
   }
   const lv = (reference, format, text) => ({ reference, levels: [{ level: 0, format, text, alignment: AL.LEFT, style: { paragraph: { indent: { left: 340, hanging: 340 } }, run: { font: F } } }] });
   const lanskap = m.hal.w > m.hal.h;
+  const kepalaHal = m.bingkai && new D.Header({ children: [new D.Paragraph({ spacing: { before: 0, after: 0, line: 20, lineRule: D.LineRuleType.EXACT }, children: [new D.ImageRun({ type: 'png', data: m.bingkai, transformation: { width: m.hal.w / 15, height: m.hal.h / 15 }, floating: { horizontalPosition: { relative: D.HorizontalPositionRelativeFrom.PAGE, offset: 0 }, verticalPosition: { relative: D.VerticalPositionRelativeFrom.PAGE, offset: 0 }, behindDocument: true, allowOverlap: true }, altText: { name: 'bingkai', title: 'Bingkai halaman', description: 'Bingkai hiasan halaman' } })] })] });
   const doc = new D.Document({ title: m.nama, creator: aktif()?.penyusun || 'Perangkat Ajar', styles: { default: { document: { run: { font: F, size: um } } } }, numbering: { config: [lv('n', D.LevelFormat.DECIMAL, '%1.'), lv('a', D.LevelFormat.UPPER_LETTER, '%1.'), lv('b', D.LevelFormat.BULLET, '•')] },
-    sections: [{ properties: { page: { size: lanskap ? { width: m.hal.h, height: m.hal.w, orientation: D.PageOrientation.LANDSCAPE } : { width: m.hal.w, height: m.hal.h }, margin: { top: m.hal.m, bottom: m.hal.m, left: m.hal.m, right: m.hal.m } } }, children: isi }] });
+    sections: [{ properties: { page: { size: lanskap ? { width: m.hal.h, height: m.hal.w, orientation: D.PageOrientation.LANDSCAPE } : { width: m.hal.w, height: m.hal.h }, margin: { top: m.hal.m, bottom: m.hal.m, left: m.hal.m, right: m.hal.m, ...(kepalaHal && { header: 200, footer: 200 }) } } }, ...(kepalaHal && { headers: { default: kepalaHal } }), children: isi }] });
   return D.Packer.toBlob(doc);
 }
 let excelSiap;
@@ -1710,7 +1712,7 @@ function pita(p) {
 const LEG = '<div class="leg"><span><i style="background:#CDBCF1"></i>Belajar</span><span><i style="background:#B5DFC1"></i>Cadangan</span><span><i style="background:#FAD27C"></i>Asesmen akhir semester</span><span><i style="background:#F9CBD2"></i>Tidak efektif</span></div>';
 const kepalaDok = (judul, ket, tombol) => `<div class="baris antar"><div><h1>${judul}</h1><p class="redup">${ket}</p></div><div class="baris">${tombol}</div></div>`;
 const tombolBuat = (a, ada, x = '') => `<button class="btn ${ada ? '' : 'u'}" data-a="${a}" data-x="${x}">${ada ? 'Buat ulang dengan AI' : 'Buat dengan AI'}</button><button class="btn" data-a="${a}" data-x="${x}" data-m="1">Tanpa kunci API</button>`;
-const tombolUnduh = (j, sem = 0) => `<button class="btn u" data-a="unduh" data-x="${j}" data-s="${sem}">Unduh Word</button>`;
+const tombolUnduh = (j, sem = 0) => `${pilihBingkai(j)}<button class="btn u" data-a="unduh" data-x="${j}" data-s="${sem}">Unduh Word</button>`;
 const EDIT = '<p class="redup">Klik teks mana pun di lembar ini untuk mengubahnya. <span id="status" aria-live="polite"></span></p>';
 const opsi = (v, list) => list.map(o => { const [a, b] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(a)}" ${String(a) === String(v) ? 'selected' : ''}>${esc(b)}</option>`; }).join('');
 
@@ -1804,7 +1806,7 @@ const ikonGaris = (k, w) => dariSvg(IK[k].replace('<svg ', `<svg xmlns="http://w
 
 // Menggambar cover pada kanvas A4. Ukuran dasar 1240 x 1754 (150 dpi), diperbesar 2x saat diunduh.
 async function lukis(kanvas, p, c, skala) {
-  const L = mendatar(c), W0 = L ? 1754 : 1240, H0 = L ? 1240 : 1754, x = kanvas.getContext('2d'); kanvas.width = W0 * skala; kanvas.height = H0 * skala; x.scale(skala, skala); x.fillStyle = '#fff'; x.fillRect(0, 0, W0, H0);
+  const L = mendatar(c), [W0, H0] = c.ukuran || (L ? [1754, 1240] : [1240, 1754]), x = kanvas.getContext('2d'); kanvas.width = W0 * skala; kanvas.height = H0 * skala; x.scale(skala, skala); x.fillStyle = '#fff'; x.fillRect(0, 0, W0, H0);
   if (c.tampil === 'ai' && c.hasil) {
     const g = await muatGambar(c.hasil), r = g.width / g.height, a = W0 / H0;
     if (Math.abs(r / a - 1) < .09) x.drawImage(g, 0, 0, W0, H0); else { const z = Math.min(W0 / g.width, H0 / g.height); x.drawImage(g, (W0 - g.width * z) / 2, (H0 - g.height * z) / 2, g.width * z, g.height * z); } return;
@@ -1821,15 +1823,15 @@ async function lukis(kanvas, p, c, skala) {
   const NAVY = '#14315C', EMAS = '#C39A3B', TINTA = '#3B3160', kosongan = c.jenis === 'bingkai';
   // latar dan bingkai
   if (F) {
-    const t = kosongan ? 40 : 96; x.fillStyle = NAVY; x.fillRect(0, 0, W0, t * .55); x.fillRect(0, H0 - t * .55, W0, t * .55); x.fillStyle = EMAS; x.fillRect(0, t * .55, W0, 6); x.fillRect(0, H0 - t * .55 - 6, W0, 6);
+    const t = kosongan ? (c.tepi ? 20 : 40) : 96; x.fillStyle = NAVY; x.fillRect(0, 0, W0, t * .55); x.fillRect(0, H0 - t * .55, W0, t * .55); x.fillStyle = EMAS; x.fillRect(0, t * .55, W0, 6); x.fillRect(0, H0 - t * .55 - 6, W0, 6);
     if (!kosongan) { x.strokeStyle = 'rgba(20,49,92,.05)'; x.lineWidth = 1; for (let i = 0; i < W0; i += 40) { x.beginPath(); x.moveTo(i, 59); x.lineTo(i, H0 - 59); x.stroke(); } for (let i = 60; i < H0 - 60; i += 40) { x.beginPath(); x.moveTo(0, i); x.lineTo(W0, i); x.stroke(); } }
-    for (const [a, b, sx, sy] of [[W0, 0, -1, 1], [0, H0, 1, -1]]) { x.save(); x.translate(a, b); x.scale(sx, sy); const z = kosongan ? 90 : sx < 0 ? 300 : 200; x.fillStyle = NAVY; x.beginPath(); x.moveTo(0, 0); x.lineTo(z, 0); x.lineTo(0, z); x.fill(); x.strokeStyle = EMAS; x.lineWidth = 5; x.beginPath(); x.moveTo(z + 22, 0); x.lineTo(0, z + 22); x.stroke(); x.restore(); }
-    if (kosongan) { x.strokeStyle = NAVY; x.lineWidth = 3; x.strokeRect(40, 46, W0 - 80, H0 - 92); }
+    for (const [a, b, sx, sy] of [[W0, 0, -1, 1], [0, H0, 1, -1]]) { x.save(); x.translate(a, b); x.scale(sx, sy); const z = kosongan ? (c.tepi ? 60 : 90) : sx < 0 ? 300 : 200; x.fillStyle = NAVY; x.beginPath(); x.moveTo(0, 0); x.lineTo(z, 0); x.lineTo(0, z); x.fill(); x.strokeStyle = EMAS; x.lineWidth = 5; x.beginPath(); x.moveTo(z + 22, 0); x.lineTo(0, z + 22); x.stroke(); x.restore(); }
+    if (kosongan) { x.strokeStyle = NAVY; x.lineWidth = 3; const q = c.tepi || 40, v = c.tepi || 46; x.strokeRect(q, v, W0 - 2 * q, H0 - 2 * v); }
   } else {
     if (!kosongan) { x.fillStyle = grad(0, 0, W0, H0, '#FFFDFA', '#F6F0FF', '#EAF3FF'); x.fillRect(0, 0, W0, H0); }
     const z = kosongan ? .34 : 1; x.save(); x.globalAlpha = kosongan ? 1 : .9;
     bulat(W0 + 30 * z, H0 + 40 * z, 360 * z, grad(W0 - 360, H0 - 360, 360, 360, '#7FA8F5', '#7A5AD0')); bulat(W0 - 270 * z, H0 + 60 * z, 170 * z, '#B79CF0'); bulat(-40 * z, -30 * z, 250 * z, '#FBD3DA'); bulat(190 * z, -50 * z, 130 * z, '#FCE6B5'); bulat(W0 + 20 * z, -40 * z, 190 * z, '#CFE9D8'); bulat(-50 * z, H0 + 30 * z, 210 * z, '#CBDDFB'); x.restore();
-    const m = kosongan ? 34 : 40; bayang('rgba(107,79,191,.22)', 26, 8); x.fillStyle = kosongan ? '#fff' : 'rgba(255,255,255,.80)'; kotak(m, m, W0 - 2 * m, H0 - 2 * m, kosongan ? 26 : 44); x.fill(); polos(); x.strokeStyle = '#8A6CD6'; x.lineWidth = 4; x.stroke(); x.strokeStyle = 'rgba(138,108,214,.35)'; x.lineWidth = 2; kotak(m + 11, m + 11, W0 - 2 * m - 22, H0 - 2 * m - 22, kosongan ? 18 : 35); x.stroke();
+    const m = kosongan ? c.tepi || 34 : 40; bayang('rgba(107,79,191,.22)', 26, 8); x.fillStyle = kosongan ? '#fff' : 'rgba(255,255,255,.80)'; kotak(m, m, W0 - 2 * m, H0 - 2 * m, kosongan ? 26 : 44); x.fill(); polos(); x.strokeStyle = '#8A6CD6'; x.lineWidth = 4; x.stroke(); x.strokeStyle = 'rgba(138,108,214,.35)'; x.lineWidth = 2; kotak(m + 11, m + 11, W0 - 2 * m - 22, H0 - 2 * m - 22, kosongan ? 18 : 35); x.stroke();
     if (!kosongan) for (const [a, b, w] of [[W0 * .5, m, '#F1AE3C'], [W0 * .5, H0 - m, '#58AE7A'], [m, H0 * .5, '#EE7F95'], [W0 - m, H0 * .5, '#5B8DE0']]) { x.save(); x.translate(a, b); x.rotate(Math.PI / 4); x.fillStyle = w; kotak(-11, -11, 22, 22, 5); x.fill(); x.restore(); }
   }
   if (kosongan) return;
@@ -1859,6 +1861,21 @@ async function lukis(kanvas, p, c, skala) {
 }
 const kanvasCover = async (p, c, skala = 2) => { const k = document.createElement('canvas'); await lukis(k, p, c, skala); return new Promise((ok, no) => k.toBlob(b => b ? ok(b) : no(new Error('Gambar cover gagal dibuat.')), 'image/png')); };
 async function lukisCover() { const k = $('#kanvasCover'), p = aktif(); if (k && p) await lukis(k, p, dataCover(p), 1); }
+// Bingkai dokumen: gambar yang sama dengan "Bingkai halaman isi" di menu Cover, disesuaikan dengan ukuran kertas tiap dokumen
+const PAKAI_BINGKAI = ['atp', 'kktp', 'prota', 'prosem', 'rpp'], setelanBingkai = () => ({ gaya: 'ceria', gambar: null, ...toko.get('bingkai_' + S.user.id) }), simpanBingkai = o => toko.set('bingkai_' + S.user.id, { ...setelanBingkai(), ...o });
+const pilihBingkai = j => { if (!PAKAI_BINGKAI.includes(j)) return ''; const b = setelanBingkai(); return `<select data-c="bingkai" aria-label="Bingkai saat diunduh" style="width:auto;margin:0">${opsi(b.gaya, [['ceria', 'Bingkai ceria'], ['formal', 'Bingkai formal'], ...(b.gambar ? [['gambar', 'Bingkai dari Cover']] : []), ['tanpa', 'Tanpa bingkai']])}</select>`; };
+const bingkaiJadi = {};
+async function gambarBingkai(hal) {
+  const b = setelanBingkai(); if (b.gaya === 'tanpa') return null; const u = [hal.w, hal.h].map(v => Math.round(v / 9.6)), kunci = [b.gaya, ...u, b.gaya === 'gambar' && sidik(b.gambar)].join('|');
+  return bingkaiJadi[kunci] ||= (async () => {
+    const k = document.createElement('canvas'), z = 1.5;
+    if (b.gaya === 'gambar') { k.width = u[0] * z; k.height = u[1] * z; const x = k.getContext('2d'), g = await muatGambar(b.gambar); if ((g.width > g.height) !== (k.width > k.height)) { x.translate(k.width, 0); x.rotate(Math.PI / 2); x.drawImage(g, 0, 0, k.height, k.width); } else x.drawImage(g, 0, 0, k.width, k.height); }
+    else await lukis(k, null, { jenis: 'bingkai', gaya: b.gaya, tampil: 'app', ukuran: u, tepi: hal.m < 600 ? 24 : 0 }, z);
+    return new Uint8Array(await (await new Promise((ok, no) => k.toBlob(v => v ? ok(v) : no(new Error('Bingkai gagal dibuat.')), 'image/png'))).arrayBuffer());
+  })().catch(e => { delete bingkaiJadi[kunci]; throw e; });
+}
+// Bingkai dari AI atau unggahan disimpan di browser ini agar ikut ke dokumen
+async function pakaiBingkaiCover(c) { if (c.jenis !== 'bingkai' || !c.hasil) return; const g = await muatGambar(c.hasil), z = Math.min(1, 1500 / Math.max(g.width, g.height)), k = document.createElement('canvas'); k.width = g.width * z; k.height = g.height * z; const x = k.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, k.width, k.height); x.drawImage(g, 0, 0, k.width, k.height); simpanBingkai({ gaya: 'gambar', gambar: k.toDataURL('image/jpeg', .82) }); }
 // Cover satu halaman penuh; bingkai dipasang di kepala halaman supaya berulang di setiap halaman
 async function wordCover(p, c) {
   const D = await muatDocx(), L = mendatar(c), isi = new Uint8Array(await (await kanvasCover(p, c)).arrayBuffer()), px = L ? [1123, 794] : [794, 1123], bk = c.jenis === 'bingkai';
@@ -1888,7 +1905,7 @@ function halCover(p) {
   ${c.jenis === 'rpm' ? i('topik', 'Topik materi', 's12', 'list="dTopik" placeholder="Pilih dari RPP atau ketik sendiri"') + `<datalist id="dTopik">${opsi('', [...new Set(rpp)])}</datalist>` : ''}
   ${c.jenis === 'lain' ? `<label class="s12">Judul<select data-c="cv" data-x="judul">${opsi(c.judul, JUDUL_COVER)}</select></label>${c.judul === 'lain' ? i('judulLain', 'Tulis judulnya', 's12') : ''}<label class="s12">Posisi kertas<select data-c="cv" data-x="arah">${opsi(c.arah, [['potret', 'Tegak (portrait)'], ['lanskap', 'Mendatar (landscape)']])}</select></label>` : ''}
   ${c.jenis === 'utama' ? `<label class="s12"><input type="checkbox" data-c="cvLogo" ${c.pakaiLogo ? 'checked' : ''}>Pakai logo sekolah</label>${c.pakaiLogo ? i('instansi', 'Nama dinas di atas nama sekolah', 's12') + `<div class="s12 baris"><button class="btn k" data-a="pilihBerkas" data-x="logoCover">${c.logo ? 'Ganti logo' : 'Unggah logo'}</button><span class="bantu" style="margin:0">${c.logo ? 'Logo tersimpan di browser ini.' : 'PNG berlatar transparan paling bagus.'}</span><input type="file" id="logoCover" data-c="logoCover" accept="image/png,image/jpeg,image/webp" aria-label="Berkas logo sekolah" hidden></div>` : ''}` : ''}
-  ${bk ? '<p class="s12 redup">Berkas Word-nya siap diketik. Bingkai muncul otomatis di setiap halaman.</p>' : i('guru', 'Nama guru', c.jenis === 'rpm' ? 's12' : 's6') + (c.jenis === 'rpm' ? '' : i('nip', 'NIP'))}</section>
+  ${bk ? '<p class="s12 redup">Berkas Word-nya siap diketik. Bingkai muncul otomatis di setiap halaman, juga di unduhan CP–ATP, KKTP, PROTA, PROSEM, dan RPP.</p>' : i('guru', 'Nama guru', c.jenis === 'rpm' ? 's12' : 's6') + (c.jenis === 'rpm' ? '' : i('nip', 'NIP'))}</section>
   <section class="kaca kotak"><h2>Desain dari aplikasi</h2><p class="redup" style="margin:4px 0 12px">Gratis, langsung jadi, dan ejaan nama pasti benar.</p><div class="tab" role="group" aria-label="Gaya desain">${[['ceria', 'Ceria'], ['formal', 'Formal']].map(([k, t]) => `<button class="${!ai && c.gaya === k ? 'on' : ''}" aria-pressed="${!ai && c.gaya === k}" data-a="coverGaya" data-x="${k}">${t}</button>`).join('')}</div></section>
   <section class="kaca kotak"><h2>Desain dari AI</h2><p class="redup" style="margin:4px 0 12px">Memakai prompt cover Anda dengan data di atas yang sudah terisi.</p>${c.jenis === 'rpm' ? `<label style="margin-bottom:12px">Versi prompt<select data-c="cv" data-x="versi">${opsi(c.versi, VERSI_COVER)}</select></label>` : ''}
   <ol class="redup" style="margin:0 0 12px;padding-left:20px"><li>Salin prompt, lalu tempel di aplikasi Gemini atau ChatGPT.${c.jenis === 'utama' && c.pakaiLogo ? ' Lampirkan juga logo sekolah.' : bk ? ' Pakai percakapan yang sama dengan pembuatan covernya.' : ''}</li><li>Unduh gambarnya, lalu unggah di sini.</li></ol>
@@ -1936,13 +1953,13 @@ const HAL = {
   },
   atp(p) {
     const d = dok('atp');
-    return kepalaDok('CP–ATP', 'Tujuan pembelajaran per bab, diurutkan menurut level berpikir.', tombolBuat('buatATP', d) + (d ? tombolUnduh('atp') : '')) + (cpUsang(p) ? `<div class="awas">Admin sudah memperbarui CP mapel ini. Buka <button class="btn k" data-a="menu" data-x="data">Data Perangkat</button>, tekan Isi ulang dari CP resmi, simpan, lalu buat ulang ATP.</div>` : '') + (d ? cakupan(p, d) + EDIT + htmlDok(DOK.atp(p, d), true) : kosong('ATP belum dibuat', `AI akan menyusun 5–6 tujuan pembelajaran untuk tiap bab (${daftarBab(p).length} bab).`));
+    return kepalaDok('CP–ATP', 'Tujuan pembelajaran per bab, diurutkan menurut level berpikir.', tombolBuat('buatATP', d) + (d ? tombolUnduh('atp') : '')) + (cpUsang(p) ? `<div class="awas">Admin sudah memperbarui CP mapel ini. Buka <button class="btn k" data-a="menu" data-x="data">Data Perangkat</button>, tekan Isi ulang dari CP resmi, simpan, lalu buat ulang ATP.</div>` : '') + (d ? cakupan(p, d) + EDIT + htmlDok(berbingkai(DOK.atp(p, d)), true) : kosong('ATP belum dibuat', `AI akan menyusun 5–6 tujuan pembelajaran untuk tiap bab (${daftarBab(p).length} bab).`));
   },
   kktp(p) {
     const d = dok('kktp', S.sem), basi = d && d.isi.sidik !== sidikTP(daftarTP(p), S.sem);
     const tab = `<div class="tab" role="group" aria-label="Semester" style="align-self:start">${[1, 2].map(s => `<button class="${S.sem === s ? 'on' : ''}" data-a="sem" data-x="${s}">Semester ${SEM[s]}</button>`).join('')}</div>`;
     if (!dok('atp')) return kepalaDok('KKTP', '', '') + kosong('Buat ATP dulu', 'KKTP disusun dari tujuan pembelajaran di ATP.', '<button class="btn u" data-a="menu" data-x="atp">Ke CP–ATP</button>');
-    return kepalaDok('KKTP', 'Deskripsi ketercapaian tiap tujuan dalam empat interval nilai.', tombolBuat('buatKKTP', d) + (d ? tombolUnduh('kktp', S.sem) : '')) + tab + (d && kktpLama(d) ? '<div class="awas">KKTP ini memakai format lama (indikator dan persentase). Buat ulang untuk memakai format interval nilai.</div>' : '') + (basi ? '<div class="awas">ATP sudah berubah sejak KKTP ini dibuat. Buat ulang agar isinya sama.</div>' : '') + (d ? EDIT + htmlDok(DOK.kktp(p, d)) : kosong(`KKTP semester ${SEM[S.sem]} belum dibuat`, 'AI menulis deskripsi Perlu Bimbingan, Cukup, Baik, dan Sangat Baik untuk setiap tujuan.'));
+    return kepalaDok('KKTP', 'Deskripsi ketercapaian tiap tujuan dalam empat interval nilai.', tombolBuat('buatKKTP', d) + (d ? tombolUnduh('kktp', S.sem) : '')) + tab + (d && kktpLama(d) ? '<div class="awas">KKTP ini memakai format lama (indikator dan persentase). Buat ulang untuk memakai format interval nilai.</div>' : '') + (basi ? '<div class="awas">ATP sudah berubah sejak KKTP ini dibuat. Buat ulang agar isinya sama.</div>' : '') + (d ? EDIT + htmlDok(berbingkai(DOK.kktp(p, d))) : kosong(`KKTP semester ${SEM[S.sem]} belum dibuat`, 'AI menulis deskripsi Perlu Bimbingan, Cukup, Baik, dan Sangat Baik untuk setiap tujuan.'));
   },
   prota(p) { return halProta(p, 'prota'); },
   prosem(p) { return halProta(p, 'prosem'); },
@@ -1960,7 +1977,7 @@ const HAL = {
   },
   rpp(p) {
     const list = S.docs.filter(d => d.jenis === 'rpp'), d = list.find(x => x.id === S.rpp);
-    if (d) return `<div><button class="btn k" data-a="rppTutup">← Semua RPP</button></div>` + kepalaDok('RPP + LKPD', esc(d.topik), `<button class="btn h" data-a="rppHapus" data-x="${d.id}">Hapus</button><button class="btn" data-a="slideBuka" data-x="${d.id}">${d.isi.slide ? 'Buka slide' : 'Buat slide'}</button>` + tombolUnduh('rpp')) + EDIT + htmlDok(DOK.rpp(p, d));
+    if (d) return `<div><button class="btn k" data-a="rppTutup">← Semua RPP</button></div>` + kepalaDok('RPP + LKPD', esc(d.topik), `<button class="btn h" data-a="rppHapus" data-x="${d.id}">Hapus</button><button class="btn" data-a="slideBuka" data-x="${d.id}">${d.isi.slide ? 'Buka slide' : 'Buat slide'}</button>` + tombolUnduh('rpp')) + EDIT + htmlDok(berbingkai(DOK.rpp(p, d)));
     const tp = daftarTP(p); if (!tp.length) return kepalaDok('RPP + LKPD', '', '') + kosong('Buat ATP dulu', 'Topik dan tujuan RPP diambil dari ATP.', '<button class="btn u" data-a="menu" data-x="atp">Ke CP–ATP</button>');
     const mode = S.rppMode || 'satu', t0 = tp[0], jp = Math.min(2, p.jp), [aw, pn] = bagiWaktu(jp * p.menit), bab = daftarBab(p).filter(b => tp.some(t => t.bab.no === b.no)), dr = drafRPP(p), banyak = mode !== 'satu';
     const pert = mode === 'bab' ? kiraPertemuan(p, jp, bab[0].no) : kiraPertemuan(p, jp, t0.bab.no, t0.materi), ketBab = b => tp.filter(t => t.bab.no === b).map(t => t.tujuan).join(' ');
@@ -2138,12 +2155,13 @@ async function pindahMapel(f, nama) {
   if (draf) toast('Isian yang belum disimpan dibuka kembali.'); else if (ada) toast(`${ada.mapel} Kelas ${ada.kelas} yang tersimpan dibuka.`); else if (d.id) toast(`Isi bab ${ke.mapel || 'mapel ini'} lalu simpan. Data sebelumnya tetap tersimpan.`);
 }
 const bagiWaktu = t => t >= 80 ? [15, 5] : t >= 60 ? [10, 5] : [5, 5];
+const berbingkai = m => ({ ...m, pakaiBingkai: 1 });
 function halProta(p, jenis) {
   const d = dok('prota'), nm = jenis.toUpperCase(), ket = jenis === 'prota' ? 'Pembagian JP satu tahun, dihitung dari pekan efektif.' : 'Sebaran JP per pekan. Disusun otomatis dari PROTA dan kalender.';
   if (!dok('atp')) return kepalaDok(nm, '', '') + kosong('Buat ATP dulu', `${nm} disusun dari tujuan pembelajaran di ATP.`, '<button class="btn u" data-a="menu" data-x="atp">Ke CP–ATP</button>');
   if (!d) return kepalaDok(nm, ket, '') + kosong('PROTA belum disusun', 'JP dibagi otomatis menurut bobot tiap tujuan, dengan satu pekan Cadangan di akhir tiap semester. Tidak memakai AI.', '<button class="btn u" data-a="buatProta">Susun PROTA dan PROSEM</button>');
   const lebih = [1, 2].map(s => [s, susunProsem(p, d.isi, s)]).filter(([, x]) => x.lebih || !x.cad), ganjil = d.isi.rows.some(r => r.jp % p.jp);
-  return kepalaDok(nm, ket, `<button class="btn" data-a="buatProta">Susun ulang</button>${jenis === 'prosem' ? '<button class="btn u" data-a="unduhExcel">Unduh Excel</button>' : ''}${tombolUnduh(jenis)}`) + (d.isi.sidik !== sidikProta(p) ? '<div class="awas">ATP, JP per pekan, atau kalender berubah sejak PROTA ini disusun. Tekan Susun ulang agar cocok.</div>' : '') + lebih.map(([s, x]) => `<div class="awas">${x.lebih ? `Semester ${SEM[s]} kelebihan ${x.lebih} JP dari pekan yang tersedia. Kurangi alokasi di PROTA.` : `Semester ${SEM[s]} tidak menyisakan Cadangan. Kurangi alokasi di PROTA minimal ${p.jp} JP.`}</div>`).join('') + (ganjil ? `<div class="awas">Ada alokasi yang bukan kelipatan ${p.jp} JP. Sisa JP pekan itu dipakai tujuan berikutnya.</div>` : '') + EDIT + htmlDok(DOK[jenis](p, d));
+  return kepalaDok(nm, ket, `<button class="btn" data-a="buatProta">Susun ulang</button>${jenis === 'prosem' ? '<button class="btn u" data-a="unduhExcel">Unduh Excel</button>' : ''}${tombolUnduh(jenis)}`) + (d.isi.sidik !== sidikProta(p) ? '<div class="awas">ATP, JP per pekan, atau kalender berubah sejak PROTA ini disusun. Tekan Susun ulang agar cocok.</div>' : '') + lebih.map(([s, x]) => `<div class="awas">${x.lebih ? `Semester ${SEM[s]} kelebihan ${x.lebih} JP dari pekan yang tersedia. Kurangi alokasi di PROTA.` : `Semester ${SEM[s]} tidak menyisakan Cadangan. Kurangi alokasi di PROTA minimal ${p.jp} JP.`}</div>`).join('') + (ganjil ? `<div class="awas">Ada alokasi yang bukan kelipatan ${p.jp} JP. Sisa JP pekan itu dipakai tujuan berikutnya.</div>` : '') + EDIT + htmlDok(berbingkai(DOK[jenis](p, d)));
 }
 
 // ---------- AKSI ----------
@@ -2161,11 +2179,11 @@ const tinjau = (judul, ket, salah, n, ya) => new Promise(ok => { const e = tirai
 async function rppBanyak(p, f, m, draf) { try { const r = await jalanAI('Membuat RPP dan LKPD', m, () => buatRPPBanyak(p, f, m, draf)); S.rpp = r.id; gambar(); } catch (e) { gambar(); throw drafRPP(p) ? new Error(`${e.message.replace(/[.\s]*$/, '.')} Bagian yang sudah jadi tersimpan. Tekan Lanjutkan untuk meneruskan.`) : e; } }
 async function segarkanGuru(id = S.sekolah.id) { await muatDaftar(); await muatSekolah(id); gambar(true); }
 const AKSI = {
-  coverGaya(x) { const c = dataCover(aktif()); c.gaya = x; c.tampil = 'app'; gambar(true); }, coverTampil(x) { dataCover(aktif()).tampil = x; gambar(true); },
+  coverGaya(x) { const c = dataCover(aktif()); c.gaya = x; simpanBingkai({ gaya: x }); c.tampil = 'app'; gambar(true); }, coverTampil(x) { dataCover(aktif()).tampil = x; gambar(true); },
   async coverPng() { const p = aktif(), c = dataCover(p); toast('Menyiapkan gambar…'); simpanBerkas(await kanvasCover(p, c), namaCover(p, c), '.png'); toast('Cover diunduh.'); },
   async coverWord() { const p = aktif(), c = dataCover(p); toast('Menyiapkan berkas Word…'); simpanBerkas(await wordCover(p, c), namaCover(p, c), '.docx'); toast('Berkas Word diunduh.'); },
   async coverSalin() { const p = aktif(), c = dataCover(p); if (c.jenis === 'rpm' && !c.topik) throw new Error('Isi topik materi dulu.'); const t = promptCover(p, c); try { await navigator.clipboard.writeText(t); toast('Prompt tersalin. Tempel di aplikasi Gemini atau ChatGPT.'); } catch { const e = tirai('<h2>Prompt cover</h2><textarea readonly style="min-height:260px" aria-label="Prompt cover"></textarea><button class="btn u">Tutup</button>'); $('textarea', e).value = t; $('textarea', e).select(); $('button', e).onclick = () => e.remove(); } },
-  async coverAI() { const p = aktif(), c = dataCover(p); if (c.jenis === 'rpm' && !c.topik) throw new Error('Isi topik materi dulu.'); if (!await tanya('Buat gambar dengan Gemini?', 'Google mengenakan biaya ke pemilik kunci API untuk setiap gambar.', 'Buat gambar')) return; c.hasil = await denganProses('Membuat cover', () => coverAI(p, c)); if (c.jenis !== 'bingkai') c.coverTerakhir = c.hasil; c.tampil = 'ai'; gambar(true); toast('Cover selesai. Periksa ejaannya.'); },
+  async coverAI() { const p = aktif(), c = dataCover(p); if (c.jenis === 'rpm' && !c.topik) throw new Error('Isi topik materi dulu.'); if (!await tanya('Buat gambar dengan Gemini?', 'Google mengenakan biaya ke pemilik kunci API untuk setiap gambar.', 'Buat gambar')) return; c.hasil = await denganProses('Membuat cover', () => coverAI(p, c)); if (c.jenis !== 'bingkai') c.coverTerakhir = c.hasil; await pakaiBingkaiCover(c); c.tampil = 'ai'; gambar(true); toast('Cover selesai. Periksa ejaannya.'); },
   async daftar() { sekolahUmum = await db.sekolahUmum(); gambarDaftar(); }, kembaliMasuk() { calon = null; gambarLogin(); },
   async salinTeks(x) { try { await navigator.clipboard.writeText(x); toast('Tersalin.'); } catch { toast('Tidak bisa menyalin otomatis. Tekan lama teksnya untuk menyalin.'); } },
   async lihatBukti(x) { const g = S.tunggu.find(y => y.id === x), b = await db.lihatBukti(x), e = tirai(`<h2>Bukti transfer</h2><p class="redup">${esc(g.nama)}, ${esc(namaSekolah(g.sekolah_id))}. Dikirim ${new Date(b.dikirim).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })}.</p><img alt="Bukti transfer ${esc(g.nama)}" src="${esc(b.gambar)}" style="max-width:100%;max-height:60vh;object-fit:contain;margin:0 auto;border-radius:12px"><p class="bantu" style="margin:0">Cocokkan dengan mutasi rekening sebelum menyetujui.</p><div class="baris" style="justify-content:flex-end"><button class="btn" data-t>Tutup</button><button class="btn u" data-ok>Setujui</button></div>`); $('[data-t]', e).onclick = () => e.remove(); $('[data-ok]', e).onclick = v => kerja(async () => { await AKSI.setujui(x); e.remove(); }, v.currentTarget); },
@@ -2202,7 +2220,7 @@ const AKSI = {
   async buatATP(x, m) { const p = aktif(); if (!await pastiAI(m) || !await timpa(dok('atp'))) return; await jalanAI('Membuat ATP', m, () => buatATP(p, m)); gambar(); },
   async buatKKTP(x, m) { const p = aktif(), s = S.sem; if (!await pastiAI(m) || !await timpa(dok('kktp', s))) return; await jalanAI('Membuat KKTP', m, () => buatKKTP(p, s, m)); gambar(); },
   async buatProta() { const d = dok('prota'); if (!await timpa(d)) return; const isi = susunProta(aktif()); if (!isi.rows.length) throw new Error('ATP masih kosong.'); await simpanDok('prota', 0, isi); gambar(); toast('PROTA dan PROSEM tersusun.'); },
-  async unduh(x, m, b) { await simpanTunda(); const p = aktif(), d = x === 'rpp' ? S.docs.find(y => y.id === S.rpp) : x === 'jurnal' ? S.jurnal.find(y => y.id === S.jBuka) : x === 'prosem' ? dok('prota') : dok(x, +b.dataset.s); toast('Menyiapkan berkas Word…'); await unduh(DOK[x](p, d)); toast('Berkas Word diunduh.'); },
+  async unduh(x, m, b) { await simpanTunda(); const p = aktif(), d = x === 'rpp' ? S.docs.find(y => y.id === S.rpp) : x === 'jurnal' ? S.jurnal.find(y => y.id === S.jBuka) : x === 'prosem' ? dok('prota') : dok(x, +b.dataset.s); toast('Menyiapkan berkas Word…'); const mo = DOK[x](p, d); if (PAKAI_BINGKAI.includes(x)) mo.bingkai = await gambarBingkai(mo.hal); await unduh(mo); toast('Berkas Word diunduh.'); },
   async unduhExcel() { await simpanTunda(); const m = DOK.prosem(aktif(), dok('prota')); toast('Menyiapkan berkas Excel…'); simpanBerkas(await buatExcel(m), m.nama, '.xlsx'); toast('Berkas Excel diunduh.'); },
   async tpTambah(x) { const d = dok('atp'), k = x.split('.'), i = +k.pop(), a = get(d.isi, k.join('.')); a.splice(i + 1, 0, { ...salin(a[i]), tujuan: 'Murid dapat ' }); await simpanDok('atp', 0, d.isi); gambar(true); },
   async tpHapus(x) { const d = dok('atp'), k = x.split('.'), i = +k.pop(), a = get(d.isi, k.join('.')); if (a.length < 2) throw new Error('Setiap bab harus memiliki minimal satu TP.'); if (!await tanya('Hapus TP ini?', a[i].tujuan)) return; a.splice(i, 1); await simpanDok('atp', 0, d.isi); gambar(true); },
@@ -2242,13 +2260,14 @@ const UBAH = {
   cv: e => { const c = dataCover(aktif()), k = e.dataset.x; c[k] = e.value.trim(); if (['jenis', 'judul', 'arah'].includes(k)) { if (c.hasil && c.jenis !== 'bingkai') c.coverTerakhir = c.hasil; if (k === 'jenis') { c.hasil = null; c.tampil = 'app'; } } gambar(true); },
   cvLogo: e => { dataCover(aktif()).pakaiLogo = e.checked; gambar(true); },
   logoCover: async e => { const f = e.files[0]; e.value = ''; if (!f) return; cekGambar(f); const c = dataCover(aktif()); c.logo = await kecilkan(f, 420); c.tampil = 'app'; toko.set('logo_' + S.user.id, c.logo); gambar(true); toast('Logo dipasang.'); },
-  hasilCover: async e => { const f = e.files[0]; e.value = ''; if (!f) return; cekGambar(f); const c = dataCover(aktif()), u = await bacaUrl(f); await muatGambar(u); c.hasil = u; c.tampil = 'ai'; if (c.jenis !== 'bingkai') c.coverTerakhir = u; gambar(true); toast('Gambar terpasang.'); },
+  hasilCover: async e => { const f = e.files[0]; e.value = ''; if (!f) return; cekGambar(f); const c = dataCover(aktif()), u = await bacaUrl(f); await muatGambar(u); c.hasil = u; c.tampil = 'ai'; if (c.jenis !== 'bingkai') c.coverTerakhir = u; await pakaiBingkaiCover(c); gambar(true); toast('Gambar terpasang.'); },
   pilihS: async e => { await muatSekolah(+e.value); if (S.menu === 'jurnal') await muatJurnal(); S.form = S.form && !S.form.id ? {} : null; S.draf = {}; gambar(true); },
   bukti: async e => { const f = e.files[0]; if (!f || !calon) return; const b = $('[data-x=bukti]'); b.disabled = true; b.textContent = 'Mengirim…'; try { await db.kirimBukti(calon.username, calon.password, await fotoBukti(f)); calon.bukti = true; gambarBayar(); } catch (x) { gambarBayar(terjemah(x)); } },
   jGuru: async e => { await simpanTunda(); S.jGuru = e.value; await muatJurnal(); gambar(); },
   jTahun: e => { S.jForm = null; const f = formJ(), ps = perangkatJ().filter(p => p.tahun === e.value), b = bulanJ(e.value)[0][0]; Object.assign(f, { tahun: e.value, dari: b, sampai: akhirBulan(b), jadwal: [barisJ({}, ps)] }); if (!ps.some(p => p.id === f.jadwal[0].pid)) f.jadwal[0].pid = ps[0].id; gambar(true); },
   jBulan: e => { if (!e.value) return; const f = simpanFormJ(); f.dari = e.value; f.sampai = akhirBulan(e.value); gambar(true); },
   jCatat: e => { S.jCatat = +e.value; gambar(true); }, jHasil: e => { const h = HASIL_J.find(x => x[0] === e.value); if (h) e.form.hasil.value = h[2]; },
+  bingkai: e => { simpanBingkai({ gaya: e.value }); gambar(true); },
   kecDaftar: e => { e.form.sekolah_id.innerHTML = opsi('', [['', 'Pilih sekolah'], ...sekolahUmum.filter(x => x.kecamatan === e.value).sort((a, b) => jenjang(a).localeCompare(jenjang(b)) || a.nama.localeCompare(b.nama, 'id', { numeric: true })).map(x => [x.id, x.nama])]); UBAH.sekKelas(e.form.sekolah_id); },
   sekKelas: e => { const s = [...sekolahUmum, ...S.daftar].find(x => x.id === +e.value), smp = jenjang(s) === 'SMP', f = e.form, by = $('[data-biaya]', f); $('[data-smp]', f).hidden = !smp; if (by) by.hidden = !s || !wajibBayar(s); $('[data-kelas]', f).hidden = smp; f.kelas.disabled = smp; },
   saring: e => { S.saring[e.dataset.x] = e.value; gambar(true); },
