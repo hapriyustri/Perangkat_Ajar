@@ -105,6 +105,9 @@ position:fixed;inset:0;z-index:999999;background:#FBF2EA;color:var(--tinta);font
 const IS_PREVIEW = false; // Ubah menjadi false SAAT DEPLOY
 const SUPABASE_URL = "https://jolyugjjhvwqikajszqt.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_VatAfGDFNDT8Fil0Tzm48w_EGlZEiCH";
+// Biaya pendaftaran. "jenjang" menentukan guru mana yang diminta membayar: ['SMP'], ['SD', 'SMP'], atau [] bila gratis.
+// Isi "atasNama" sesuai buku rekening agar guru bisa memastikan tujuan transfernya benar.
+const BIAYA = { jenjang: ['SD', 'SMP'], nominal: 50000, bank: 'BRI', rekening: '004701010683535', atasNama: 'Hapriawan' };
 // ========================================================
 
 const CDN_SUPABASE = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -152,7 +155,8 @@ const opsiAkun = (v, depan = []) => opsi(v, depan) + (String(v) === '0' ? opsi(v
 const faseDari = k => k <= 2 ? 'A' : k <= 4 ? 'B' : k <= 6 ? 'C' : k <= 9 ? 'D' : k === 10 ? 'E' : 'F';
 const KELAS_SD = [1, 2, 3, 4, 5, 6].map(k => [k, `Kelas ${ROMAWI[k]}, Fase ${faseDari(k)}`]);
 // Jenjang dibaca dari nama sekolah. Guru SMP mengajar per mapel, jadi akunnya untuk semua kelas 7-9 (kelas = 0, diisi database).
-const jenjang = s => /\bSMP/i.test(s?.nama || '') ? 'SMP' : 'SD', KET_SMP = 'Guru SMP bisa membuat perangkat untuk kelas 7, 8, dan 9, semua mata pelajaran.';
+const jenjang = s => /\bSMP/i.test(s?.nama || '') ? 'SMP' : 'SD', rupiah = n => 'Rp' + n.toLocaleString('id-ID'), wajibBayar = s => BIAYA.jenjang.includes(jenjang(s));
+const daftarAmpu = g => str(g?.mapel_ampu).split('|').filter(Boolean), teksAmpu = g => daftarAmpu(g).map(x => x === 'lain' ? 'Mapel lain' : x).join(', ');
 const MAPEL_SMP = ['Ilmu Pengetahuan Alam (IPA)', 'Ilmu Pengetahuan Sosial (IPS)', 'Informatika', 'Prakarya', 'Seni Musik', 'Seni Tari', 'Seni Teater'];
 const menitDari = k => k <= 6 ? 35 : k <= 9 ? 40 : 45;
 const DPL = ['Keimanan dan ketakwaan kepada Tuhan Yang Maha Esa', 'Kewargaan', 'Penalaran kritis', 'Kreativitas', 'Kolaborasi', 'Kemandirian', 'Kesehatan', 'Komunikasi'];
@@ -231,7 +235,7 @@ function bacaCP(teksCP) {
 const daftarButir = el => el.filter(e => !e.proses).map(e => `${e.elemen}\n${e.butir.map(b => `  [${b.kode}] ${b.t}`).join('\n')}`).join('\n');
 
 // ---------- STATE ----------
-const S = { user: null, menu: 'dasbor', perangkat: [], ringkas: [], docs: [], aktif: null, sekolah: {}, daftar: [], rekap: {}, tunggu: [], saring: { kec: '', jenjang: '', cari: '' }, guru: [], kalender: [], cp: [], cpBaca: null, geserBulan: 0, sem: 1, rpp: null, slide: null, kaldikTahun: null, kalTahun: null, kalDraf: null, form: null, draf: {}, ai: {} };
+const S = { user: null, menu: 'dasbor', perangkat: [], ringkas: [], docs: [], aktif: null, sekolah: {}, daftar: [], rekap: {}, tunggu: [], bukti: new Set(), saring: { kec: '', jenjang: '', cari: '' }, guru: [], kalender: [], cp: [], cpBaca: null, geserBulan: 0, sem: 1, rpp: null, slide: null, kaldikTahun: null, kalTahun: null, kalDraf: null, form: null, draf: {}, ai: {} };
 const aktif = () => S.perangkat.find(p => p.id === S.aktif);
 const dok = (jenis, sem = 0) => S.docs.find(d => d.jenis === jenis && d.semester === sem);
 const tahunKini = () => { const d = new Date(), y = d.getFullYear() - (d.getMonth() < 5 ? 1 : 0); return `${y}/${y + 1}`; };
@@ -248,7 +252,7 @@ function terjemah(e) {
   if (/guru_username_key/.test(m)) return 'Username sudah dipakai guru lain.';
   if (/sekolah_npsn_key/.test(m)) return 'NPSN itu sudah dipakai sekolah lain di daftar.';
   if (/guru_sekolah_id_fkey/.test(m)) return 'Sekolah ini masih punya guru. Pindahkan atau hapus gurunya dulu.';
-  if (/Could not find the .*(function|column)|(menunggu|sekolah_id|npsn|kecamatan|kelas|mapel_khusus)\W.*does not exist/i.test(m)) return 'Database belum diperbarui. Jalankan berkas 7_smp_majene.sql di Supabase SQL Editor, lalu coba lagi.';
+  if (/Could not find the .*(function|column|table .*bukti_daftar)|(menunggu|sekolah_id|npsn|kecamatan|kelas|mapel_khusus|mapel_ampu)\W.*does not exist/i.test(m)) return 'Database belum diperbarui. Jalankan berkas 8_bukti_transfer.sql di Supabase SQL Editor, lalu coba lagi.';
   if (/guru_username_check|guru_check/.test(m)) return 'Username minimal 3 huruf.';
   if (/public\.cp\b|relation "cp"/.test(m)) return 'Tabel CP belum ada di database. Jalankan berkas 3_tambah_cp.sql di Supabase SQL Editor, lalu coba lagi.';
   if (/kalender_tahun_key/.test(m)) return 'Kalender tahun ini sudah ada.';
@@ -261,7 +265,7 @@ async function clientBaru(token) {
     ? { auth: { storageKey: 'pa_admin' } }
     : { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'pa_guru' }, global: { headers: token ? { 'x-sesi-token': token } : {} } });
 }
-const KOLOM = { guru: 'id,username,nama,nip,aktif,dibuat,sekolah_id,menunggu,kelas,mapel_khusus' };
+const KOLOM = { guru: 'id,username,nama,nip,aktif,dibuat,sekolah_id,menunggu,kelas,mapel_khusus,mapel_ampu', bukti_daftar: 'guru_id,dikirim' };
 
 const dbNyata = {
   async list(t, filter) {
@@ -279,7 +283,7 @@ const dbNyata = {
   },
   async hapus(t, id) { const { error } = await sb.from(t).delete().eq('id', id); gagal(error); },
   async rpc(nama, isi) { const { data, error } = await sb.rpc(nama, isi); gagal(error); return data; },
-  simpanGuru(g) { return this.rpc('simpan_guru', { p_id: g.id || null, p_username: g.username, p_nama: g.nama, p_nip: g.nip, p_aktif: g.aktif, p_password: g.password || '', p_sekolah: +g.sekolah_id, p_kelas: g.kelas == null ? -1 : +g.kelas, p_mapel: g.mapel_khusus || null }); },
+  async simpanGuru(g) { const id = await this.rpc('simpan_guru', { p_id: g.id || null, p_username: g.username, p_nama: g.nama, p_nip: g.nip, p_aktif: g.aktif, p_password: g.password || '', p_sekolah: +g.sekolah_id, p_kelas: g.kelas == null ? -1 : +g.kelas, p_mapel: g.mapel_khusus || null }); if (g.mapel_ampu != null) await this.rpc('atur_mapel_guru', { p_id: id, p_mapel: g.mapel_ampu }); },
   pilihKelas(k) { return this.rpc('pilih_kelas', { p_kelas: k.kelas, p_mapel: k.mapel_khusus }); },
   setujui(ids) { return this.rpc('setujui_guru', { p_ids: ids }); },
   imporGuru(rows) { return this.rpc('impor_guru', { p_guru: rows }); },
@@ -287,7 +291,9 @@ const dbNyata = {
   rekap() { return this.rpc('rekap_sekolah'); },
   async sekolahSaya() { return (await this.list('sekolah'))[0]; },
   async sekolahUmum() { sb = await clientBaru(''); return this.rpc('daftar_sekolah'); },
-  daftarkan(d) { return this.rpc('daftar_guru', { p_sekolah: +d.sekolah_id, p_nama: d.nama, p_nip: d.nip, p_username: d.username, p_password: d.password, p_kelas: d.kelas, p_mapel: d.mapel_khusus }); },
+  async kirimBukti(u, p, gambar) { sb = await clientBaru(''); const r = await this.rpc('kirim_bukti', { p_username: u, p_password: p, p_gambar: gambar }); if (r.error) throw new Error(r.error); },
+  async lihatBukti(id) { const { data, error } = await sb.from('bukti_daftar').select('gambar,dikirim').eq('guru_id', id).single(); gagal(error); return data; },
+  daftarkan(d) { if (d.mapel_ampu) return this.rpc('daftar_guru_smp', { p_sekolah: +d.sekolah_id, p_nama: d.nama, p_nip: d.nip, p_username: d.username, p_password: d.password, p_mapel: d.mapel_ampu }); return this.rpc('daftar_guru', { p_sekolah: +d.sekolah_id, p_nama: d.nama, p_nip: d.nip, p_username: d.username, p_password: d.password, p_kelas: d.kelas, p_mapel: d.mapel_khusus }); },
   async imporSekolah(lama, baru) { if (lama.length) gagal((await sb.from('sekolah').upsert(lama)).error); if (baru.length) gagal((await sb.from('sekolah').insert(baru)).error); },
   async profil(p) { const { error } = await sb.rpc('ubah_profil', { p_nama: p.nama, p_nip: p.nip, p_lama: p.lama, p_baru: p.baru }); gagal(error); },
   async masuk(peran, u, p) {
@@ -301,9 +307,9 @@ const dbNyata = {
     }
     sb = await clientBaru('');
     const { data, error } = await sb.rpc('login_guru', { p_username: u, p_password: p }); gagal(error);
-    if (data.error) throw new Error(data.error);
+    if (data.error) throw Object.assign(new Error(data.error), { tunggu: data.menunggu && data });
     toko.set('sesi', data.token); sb = await clientBaru(data.token);
-    return { id: data.id, nama: data.nama, nip: data.nip, username: data.username, kelas: data.kelas, mapel_khusus: data.mapel_khusus, role: 'guru' };
+    return { id: data.id, nama: data.nama, nip: data.nip, username: data.username, kelas: data.kelas, mapel_khusus: data.mapel_khusus, mapel_ampu: data.mapel_ampu, role: 'guru' };
   },
   async pulih() {
     const t = toko.get('sesi');
@@ -329,7 +335,7 @@ function dataContoh() {
   const resmi = cpResmi('IPAS', 'C'), el = bacaCP(resmi), cari = k => el[0].poin.find(x => x.includes(k)), cp1 = cari('geografis'), cp2 = cari('biotik'), cp3 = cari('cahaya'), cp4 = cp3;
   return {
     sekolah: [{ id: 1, npsn: '00000001', nama: 'SD Negeri Contoh', kecamatan: 'Banggae', kota: 'Majene', kepsek: 'Nama Kepala Sekolah, S.Pd.', nip: '-' }, { id: 2, npsn: '00000002', nama: 'SMP Negeri Contoh', kecamatan: 'Pamboang', kota: 'Majene', kepsek: '', nip: '' }],
-    guru: [{ id: 'g1', username: 'guru', nama: 'Nama Guru, S.Pd.', nip: '-', aktif: true, menunggu: false, sekolah_id: 1, kelas: 5 }, { id: 'g2', username: 'pendaftar', nama: 'Calon Guru, S.Pd.', nip: '', aktif: false, menunggu: true, sekolah_id: 2, kelas: 3 }], kalender: [], cp: [],
+    guru: [{ id: 'g1', username: 'guru', nama: 'Nama Guru, S.Pd.', nip: '-', aktif: true, menunggu: false, sekolah_id: 1, kelas: 5 }, { id: 'g2', username: 'pendaftar', nama: 'Calon Guru, S.Pd.', nip: '', aktif: false, menunggu: true, sekolah_id: 2, kelas: 0, mapel_ampu: 'Matematika' }], kalender: [], cp: [], bukti_daftar: [],
     perangkat: [{ id: 'p1', guru_id: 'g1', mapel: mapelCP('IPAS'), kelas: 5, fase: 'C', tahun: '2026/2027', jp: 5, menit: 35, penyusun: 'Nama Guru, S.Pd.', nip: '-', jabatan: 'Guru Kelas V', cp: resmi, bab1: 'Letak Geografis Indonesia | Peta dan batas wilayah; Iklim tropis\nHarmoni dalam Ekosistem | Komponen ekosistem; Rantai makanan', bab2: 'Bermain dengan Cahaya | Sifat cahaya; Alat optik\nRamai karena Bunyi | Sifat bunyi; Pemanfaatan bunyi' }],
     dokumen: [{ id: 'd1', perangkat_id: 'p1', jenis: 'atp', semester: 0, topik: '', isi: {
       cp_poin: el.map(({ elemen, poin }) => ({ elemen, poin })),
@@ -355,7 +361,9 @@ const dbContoh = {
   async daftarkan({ ulang, password, ...d }) { await this.simpanGuru({ ...d, aktif: false, menunggu: true }); },
   async imporSekolah(lama, baru) { for (const x of lama) Object.assign(mem.sekolah.find(y => y.id === x.id), x); for (const x of baru) mem.sekolah.push({ ...x, id: Math.max(0, ...mem.sekolah.map(y => y.id)) + 1 }); },
   async pilihKelas(k) { Object.assign(mem.guru[0], k); },
-  async simpanGuru({ password, ...g }) { g.kelas = g.kelas == null || +g.kelas < 0 ? null : +g.kelas; g.menunggu = !g.aktif && !!(g.menunggu ?? mem.guru.find(x => x.id === g.id)?.menunggu); g.sekolah_id = +g.sekolah_id; if (jenjang(mem.sekolah.find(x => x.id === g.sekolah_id)) === 'SMP') Object.assign(g, { kelas: 0, mapel_khusus: null }); g.username = g.username.trim().toLowerCase(); if (mem.guru.some(x => x.username === g.username && x.id !== g.id)) throw new Error('Username sudah dipakai guru lain.'); await this.simpan('guru', g); },
+  async simpanGuru({ password, ...g }) { g.kelas = g.kelas == null || +g.kelas < 0 ? null : +g.kelas; g.menunggu = !g.aktif && !!(g.menunggu ?? mem.guru.find(x => x.id === g.id)?.menunggu); g.sekolah_id = +g.sekolah_id; if (jenjang(mem.sekolah.find(x => x.id === g.sekolah_id)) === 'SMP') Object.assign(g, { kelas: 0, mapel_khusus: null }); else g.mapel_ampu = ''; g.username = g.username.trim().toLowerCase(); if (mem.guru.some(x => x.username === g.username && x.id !== g.id)) throw new Error('Username sudah dipakai guru lain.'); await this.simpan('guru', g); },
+  async kirimBukti(u, p, gambar) { const g = mem.guru.find(x => x.username === u.toLowerCase()); mem.bukti_daftar = [...mem.bukti_daftar.filter(x => x.guru_id !== g.id), { guru_id: g.id, gambar, dikirim: new Date().toISOString() }]; },
+  async lihatBukti(id) { return mem.bukti_daftar.find(x => x.guru_id === id); },
   async profil(p) { Object.assign(mem.guru[0], { nama: p.nama, nip: p.nip }); },
   async masuk(peran) { return peran === 'admin' ? { id: 'a1', nama: 'Admin', nip: '', role: 'admin' } : { ...mem.guru[0], role: 'guru' }; },
   async pulih() { return null; }, async keluar() { }
@@ -377,8 +385,8 @@ async function muatSemua() {
 const pilihAwal = () => { const lama = toko.get('aktif'); return pilihPerangkat(S.perangkat.some(p => p.id === lama) ? lama : S.perangkat[0]?.id || null); };
 // Khusus Admin: daftar semua sekolah, rekap jumlah, dan pendaftar yang menunggu
 async function muatDaftar() {
-  const [daftar, rekap, tunggu] = await Promise.all([db.list('sekolah'), db.rekap(), db.list('guru', { menunggu: true })]);
-  Object.assign(S, { daftar: daftar.sort(urutSekolah), rekap: rekap || {}, tunggu });
+  const [daftar, rekap, tunggu, bukti] = await Promise.all([db.list('sekolah'), db.rekap(), db.list('guru', { menunggu: true }), db.list('bukti_daftar')]);
+  Object.assign(S, { daftar: daftar.sort(urutSekolah), rekap: rekap || {}, tunggu, bukti: new Set(bukti.map(x => x.guru_id)) });
   if (S.sekolah.id) S.sekolah = S.daftar.find(x => x.id === S.sekolah.id) || {};
 }
 // Guru dan perangkat dimuat per sekolah supaya tetap ringan untuk ratusan sekolah
@@ -1553,11 +1561,36 @@ let sekolahUmum = [];
 function gambarDaftar() {
   root.innerHTML = `<div class="masuk"><form class="kaca" id="fDaftar"><div><h1>Daftar akun guru</h1><p class="redup">Akun bisa dipakai setelah disetujui Admin.</p></div>
   <label>Kecamatan<select data-c="kecDaftar" required>${opsi('', [['', 'Pilih kecamatan'], ...[...new Set(sekolahUmum.map(x => x.kecamatan))].filter(Boolean).sort()])}</select></label><label>Sekolah<select name="sekolah_id" data-c="sekKelas" required><option value="">Pilih kecamatan dulu</option></select></label>
-  <p class="bantu" data-smp hidden style="margin:0">${KET_SMP}</p><label data-kelas>Kelas yang diajar<select name="kelas" required>${opsiAkun('', [['', 'Pilih kelas']])}</select></label>
+  ${pilihAmpu()}<label data-kelas>Kelas yang diajar<select name="kelas" required>${opsiAkun('', [['', 'Pilih kelas']])}</select></label>
   <label>Nama lengkap dan gelar<input name="nama" required minlength="3" maxlength="120" autocomplete="name"></label><label>NIP<input name="nip" maxlength="40" inputmode="numeric"><span class="bantu">Kosongkan bila belum punya.</span></label>
   <label>Username<input name="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._\\-]+" title="Huruf, angka, titik, garis bawah, atau strip" autocapitalize="none" spellcheck="false" autocomplete="username"><span class="bantu">Huruf, angka, titik, garis bawah, atau strip. Tanpa spasi.</span></label>
   <label>Password<input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password"><span class="bantu">Minimal 8 karakter.</span></label><label>Ulangi password<input name="ulang" type="password" required autocomplete="new-password"></label>
+  <p class="bantu" data-biaya hidden style="margin:0">Biaya pendaftaran ${rupiah(BIAYA.nominal)}, dibayar lewat transfer bank ${BIAYA.bank} setelah mengisi formulir ini.</p>
   <p role="alert" style="color:#B3261E;font-size:14px"></p><button class="btn u">Daftar</button><button type="button" class="btn" data-a="kembaliMasuk">Kembali ke halaman masuk</button></form></div>`;
+}
+
+// Halaman biaya pendaftaran: tampil setelah mendaftar, dan muncul lagi bila guru masuk sebelum disetujui.
+// Username dan password hanya disimpan di memori untuk mengirim bukti, lalu hilang saat halaman ditutup.
+let calon = null;
+const kepalaMasuk = `<div class="sapa" style="padding:0"><div class="foto" style="margin:0">${maskot('l')}</div></div>`;
+function gambarBayar(galat = '') {
+  const c = calon, baris = (t, v, salin) => `<div class="baris antar" style="flex-wrap:nowrap;gap:10px;padding:10px 0;border-top:1px solid var(--garis)"><div><span class="redup">${t}</span><br><b style="font-size:17px">${esc(v)}</b></div>${salin ? `<button type="button" class="btn k" data-a="salinTeks" data-x="${esc(salin)}" aria-label="Salin ${t.toLowerCase()}">Salin</button>` : ''}</div>`;
+  root.innerHTML = `<div class="masuk"><form class="kaca">${kepalaMasuk}${c.bukti ? `<div style="text-align:center"><h1>Terima kasih</h1><p style="margin-top:8px">Bukti transfer Bapak/Ibu <b>${esc(c.nama)}</b> sudah kami terima. Mohon menunggu, Admin akan memeriksanya terlebih dahulu.</p><p style="margin-top:8px">Setelah disetujui, silakan masuk dengan username <b>${esc(c.username)}</b>.</p></div>`
+    : `<div style="text-align:center"><h1>Pendaftaran diterima</h1><p style="margin-top:8px">Terima kasih, Bapak/Ibu <b>${esc(c.nama)}</b>, sudah mendaftar. Agar akun dapat disetujui Admin, mohon kesediaannya mentransfer biaya pendaftaran berikut, lalu sertakan tanda buktinya.</p></div>
+    <div>${baris('Bank', BIAYA.bank)}${baris('Nomor rekening', BIAYA.rekening, BIAYA.rekening)}${BIAYA.atasNama ? baris('Atas nama', BIAYA.atasNama) : ''}${baris('Jumlah transfer', rupiah(BIAYA.nominal), String(BIAYA.nominal))}</div>`}
+  <p role="alert" style="color:#B3261E;font-size:14px">${esc(galat)}</p><input type="file" id="bukti" data-c="bukti" accept="image/*" aria-label="Foto bukti transfer" hidden>
+  <button type="button" class="btn ${c.bukti ? '' : 'u'}" data-a="pilihBerkas" data-x="bukti">${c.bukti ? 'Ganti foto bukti' : 'Unggah bukti transfer'}</button>
+  ${c.bukti ? '' : `<p class="bantu" style="margin:0;text-align:center">Berupa foto struk atau tangkapan layar. Belum sempat transfer? Masuk lagi nanti dengan username <b>${esc(c.username)}</b> dan password Anda, dan halaman ini akan muncul kembali.</p>`}
+  <button type="button" class="btn ${c.bukti ? 'u' : ''}" data-a="kembaliMasuk">Ke halaman masuk</button></form></div>`;
+}
+// Foto diperkecil agar ringan dikirim, tetapi angka di struk tetap terbaca
+async function fotoBukti(f) {
+  if (!/^image\//.test(f.type)) throw new Error('Pilih foto atau tangkapan layar (JPG atau PNG).');
+  const g = await muatGambar(await bacaUrl(f)); for (const [maks, q] of [[1600, .8], [1300, .7], [1000, .6]]) {
+    const z = Math.min(1, maks / Math.max(g.width, g.height)), k = document.createElement('canvas'); k.width = Math.round(g.width * z); k.height = Math.round(g.height * z);
+    const x = k.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, k.width, k.height); x.drawImage(g, 0, 0, k.width, k.height); const u = k.toDataURL('image/jpeg', q); if (u.length < 700000) return u;
+  }
+  throw new Error('Foto terlalu besar. Coba pakai tangkapan layar.');
 }
 
 function pita(p) {
@@ -1581,8 +1614,13 @@ const sekolahG = g => S.user.role === 'guru' ? S.sekolah : S.daftar.find(x => x.
 const opsiKelas = (k, kunci, khusus, smp) => smp ? opsi(k, [7, 8, 9].map(i => [i, ROMAWI[i]])) : opsi(k, Array.from({ length: khusus ? 6 : 12 }, (_, i) => [i + 1, ROMAWI[i + 1]]).filter(([i]) => !kunci || i === kunci));
 const daftarMapel = () => [...new Set([...Object.keys(semuaCP()), ...MAPEL_AGAMA, ...MAPEL_SMP])].sort((x, y) => x.localeCompare(y));
 // Guru mapel hanya melihat mapelnya; mapel lama tetap tampil saat perangkat lama dibuka
-const mapelBoleh = f => { const q = khususP(f), smp = smpP(f), C = semuaCP(), m = daftarMapel().filter(x => (f.id && x === f.mapel) || (C[x] ? Object.keys(C[x]).some(k => smp ? k === 'D' : k < 'D') : smp || !MAPEL_SMP.includes(x))); return q ? m.filter(x => (q.test(x) && !/tingkat lanjut/i.test(x)) || (f.id && x === f.mapel)) : m; };
-const opsiMapel = f => { const m = mapelBoleh(f), q = khususP(f), pas = m.find(x => x === f.mapel) || mapelCP(f.mapel || ''); return opsi(f.mapel ? pas || 'lain' : '', [['', 'Pilih mata pelajaran'], ...m, ...(!q || (f.mapel && !pas) ? [['lain', 'Mata pelajaran lain (ketik sendiri)']] : [])]); };
+const mapelJenjang = (smp, tetap) => { const C = semuaCP(); return daftarMapel().filter(x => x === tetap || (C[x] ? Object.keys(C[x]).some(k => smp ? k === 'D' : k < 'D') : smp || !MAPEL_SMP.includes(x))); };
+const mapelBoleh = f => { const q = khususP(f), smp = smpP(f), tetap = f.id && f.mapel, m = mapelJenjang(smp, tetap), a = smp ? daftarAmpu(pemilikP(f)) : []; return q ? m.filter(x => (q.test(x) && !/tingkat lanjut/i.test(x)) || x === tetap) : a.length ? m.filter(x => a.includes(x) || x === tetap) : m; };
+// "Mapel lain" disembunyikan bila guru SMP sudah menetapkan mapelnya, kecuali mapel lain itu memang diampu atau nama mapelnya sudah berubah di Data CP
+const bolehLain = f => { const a = smpP(f) ? daftarAmpu(pemilikP(f)) : []; return !khususP(f) && (!a.length || a.includes('lain') || a.some(x => !daftarMapel().includes(x))); };
+const pilihAmpu = g => { const a = daftarAmpu(g), m = mapelJenjang(true); return `<fieldset data-smp hidden style="border:0;padding:0;margin:0;min-width:0"><legend style="font-weight:700;font-size:13.5px;padding:0;margin-bottom:6px">Mata pelajaran yang diampu</legend><div style="max-height:236px;overflow:auto;border:1px solid var(--garis);border-radius:16px;padding:10px 14px;display:grid;gap:10px;background:#fff">${[...m, ...a.filter(x => x !== 'lain' && !m.includes(x)), 'lain'].map(x => `<label style="font-weight:500"><input type="checkbox" name="ampu" value="${esc(x)}" ${a.includes(x) ? 'checked' : ''}>${x === 'lain' ? 'Mata pelajaran lain' : esc(x)}</label>`).join('')}</div><span class="bantu">Boleh lebih dari satu. Perangkat bisa dibuat untuk kelas 7, 8, dan 9.</span></fieldset>`; };
+const ampuDipilih = f => $('fieldset[data-smp]', f).hidden ? '' : $$('[name=ampu]:checked', f).map(x => x.value).join('|');
+const opsiMapel = f => { const m = mapelBoleh(f), pas = m.find(x => x === f.mapel) || mapelCP(f.mapel || ''); return opsi(f.mapel ? pas || 'lain' : '', [['', 'Pilih mata pelajaran'], ...m, ...(bolehLain(f) || (f.mapel && !pas) ? [['lain', 'Mata pelajaran lain (ketik sendiri)']] : [])]); };
 const kartuPerangkat = () => S.perangkat.map(x => { const r = S.ringkas.filter(d => d.perangkat_id === x.id), ada = (j, s = 0) => r.some(d => d.jenis === j && d.semester === s), n = r.filter(d => d.jenis === 'rpp').length;
       const c = (t, ok) => `<span class="${ok ? 'ok' : ''}">${ok ? '✓ ' : ''}${t}</span>`;
       return `<section class="kaca kartu ${x.id === S.aktif ? 'on' : ''}"><div class="baris antar"><div><h2>${esc(x.mapel)}, Kelas ${x.kelas}</h2><p class="redup">Fase ${esc(x.fase)}, ${esc(x.tahun)}, ${x.jp} JP per pekan${S.user.role === 'admin' ? ', ' + esc(x.penyusun) : ''}</p></div><div class="baris"><button class="btn k u" data-a="buka" data-x="${x.id}">Buka</button><button class="btn k" data-a="ubahP" data-x="${x.id}">Ubah data</button><button class="btn k h" data-a="hapusP" data-x="${x.id}">Hapus</button></div></div>
@@ -1591,7 +1629,8 @@ const pilihanKelas = [[-1, 'Belum dipilih'], ...[1, 2, 3, 4, 5, 6].map(k => [k, 
 const statKartu = (k, c, bg, t, n, ket, tk) => `<div style="background:${bg};--t:${tk}">${ik(k, c)}<div><span>${n}</span><strong>${t}</strong><small>${ket}</small></div></div>`;
 const salam = () => { const jam = new Date().getHours(); return `Selamat ${jam < 11 ? 'pagi' : jam < 15 ? 'siang' : jam < 18 ? 'sore' : 'malam'}, ${esc(namaPanggil())}!`; };
 const jumlahRekap = list => list.reduce((a, x) => { const k = S.rekap[x.id]; if (k) { a.aktif++; for (const z of ['guru', 'perangkat', 'inti', 'rpp']) a[z] += k[z]; } return a; }, { aktif: 0, guru: 0, perangkat: 0, inti: 0, rpp: 0 });
-const barisTunggu = g => `<div class="baris antar" style="border-top:1px solid var(--garis);padding:12px 0"><div style="flex:1;min-width:200px"><b>${esc(g.nama)}</b><br><span class="redup">${esc(namaSekolah(g.sekolah_id))}. ${namaKelas(g)}, NIP ${esc(g.nip || '-')}, username ${esc(g.username)}</span></div><div class="baris"><button class="btn k u" data-a="setujui" data-x="${g.id}">Setujui</button><button class="btn k h" data-a="tolak" data-x="${g.id}">Tolak</button></div></div>`;
+const perluBukti = g => wajibBayar(S.daftar.find(x => x.id === g.sekolah_id)) && !S.bukti.has(g.id);
+const barisTunggu = g => `<div class="baris antar" style="border-top:1px solid var(--garis);padding:12px 0"><div style="flex:1;min-width:200px"><b>${esc(g.nama)}</b><br><span class="redup">${esc(namaSekolah(g.sekolah_id))}. ${namaKelas(g)}${teksAmpu(g) ? `, ${esc(teksAmpu(g))}` : ''}. NIP ${esc(g.nip || '-')}, username ${esc(g.username)}</span>${perluBukti(g) ? '<br><span style="color:#A52F49;font-size:13px;font-weight:600">Belum mengirim bukti transfer</span>' : ''}</div><div class="baris">${S.bukti.has(g.id) ? `<button class="btn k" data-a="lihatBukti" data-x="${g.id}">Lihat bukti</button>` : ''}<button class="btn k u" data-a="setujui" data-x="${g.id}">Setujui</button><button class="btn k h" data-a="tolak" data-x="${g.id}">Tolak</button></div></div>`;
 const kotakTunggu = maks => { const n = S.tunggu.length; return n ? `<section class="kaca kotak"><div class="baris antar" style="margin-bottom:8px"><h2>${n} guru menunggu persetujuan</h2>${n > maks ? '<button class="btn k" data-a="menu" data-x="guru">Lihat semua</button>' : n > 1 ? '<button class="btn k" data-a="setujuiSemua">Setujui semua</button>' : ''}</div>${S.tunggu.slice(0, maks).map(barisTunggu).join('')}</section>` : ''; };
 function dasborAdmin() {
   const j = jumlahRekap(S.daftar), tot = j.perangkat * 4, kunci = x => x.kecamatan || 'Tanpa kecamatan', nSMP = S.daftar.filter(x => jenjang(x) === 'SMP').length, kel = new Map();
@@ -1834,7 +1873,7 @@ const HAL = {
     return `<div class="baris antar"><h1>Kelola guru</h1><div class="baris"><button class="btn" data-a="templatGuru">Unduh templat Excel</button><button class="btn" data-a="pilihBerkas" data-x="imporG">Impor Excel</button><button class="btn u" data-a="guruForm">Tambah guru</button><input type="file" id="imporG" data-c="imporG" accept=".xlsx" aria-label="Berkas Excel guru" hidden></div></div>
     ${kotakTunggu(200)}${pilihSekolah()}
     ${S.guru.length ? `<section class="kaca kotak"><div class="baris antar" style="margin-bottom:8px"><span class="redup">${tampil.length} guru</span>${smp ? '' : `<label class="baris" style="gap:8px;flex-wrap:nowrap">Kelas<select data-c="saringKelas" style="width:auto;margin:0">${opsi(S.saringKelas || '', [['', 'Semua guru'], ...pilihanKelas])}</select></label>`}</div>
-    ${tampil.length ? `<div class="gulir"><table class="tb"><thead><tr><th>Nama</th><th>Kelas</th><th class="lb">Status</th><th></th></tr></thead><tbody>${tampil.map(g => `<tr><td><b>${esc(g.nama)}</b><br><span class="redup">${esc(g.username)}, NIP ${esc(g.nip || '-')}</span></td><td>${smp ? 'Kelas 7–9' : `<select data-c="kelasGuru" data-x="${g.id}" aria-label="Kelas ${esc(g.nama)}" style="width:auto;margin:0;padding:8px">${opsi(kodeKelas(g), semuaPilihan(kodeKelas(g)))}</select>`}</td><td class="lb">${g.aktif ? 'Aktif' : 'Nonaktif'}</td><td class="aksi" style="text-align:right"><button class="btn k" data-a="guruForm" data-x="${g.id}">Ubah</button> <button class="btn k h" data-a="guruHapus" data-x="${g.id}">Hapus</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="redup" style="padding:14px 0">Tidak ada guru di kelas ini.</p>'}</section>` : kosong('Belum ada guru di sekolah ini', 'Tambahkan satu per satu, impor dari Excel, atau minta guru mendaftar sendiri dari halaman masuk.')}`;
+    ${tampil.length ? `<div class="gulir"><table class="tb"><thead><tr><th>Nama</th><th>Kelas</th><th class="lb">Status</th><th></th></tr></thead><tbody>${tampil.map(g => `<tr><td><b>${esc(g.nama)}</b><br><span class="redup">${esc(g.username)}, NIP ${esc(g.nip || '-')}</span></td><td>${smp ? `Kelas 7–9<br><span class="redup">${esc(teksAmpu(g)) || 'Semua mapel'}</span>` : `<select data-c="kelasGuru" data-x="${g.id}" aria-label="Kelas ${esc(g.nama)}" style="width:auto;margin:0;padding:8px">${opsi(kodeKelas(g), semuaPilihan(kodeKelas(g)))}</select>`}</td><td class="lb">${g.aktif ? 'Aktif' : 'Nonaktif'}</td><td class="aksi" style="text-align:right"><button class="btn k" data-a="guruForm" data-x="${g.id}">Ubah</button> <button class="btn k h" data-a="guruHapus" data-x="${g.id}">Hapus</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="redup" style="padding:14px 0">Tidak ada guru di kelas ini.</p>'}</section>` : kosong('Belum ada guru di sekolah ini', 'Tambahkan satu per satu, impor dari Excel, atau minta guru mendaftar sendiri dari halaman masuk.')}`;
   },
   sekolah() {
     const f = S.saring, kec = [...new Set(S.daftar.map(x => x.kecamatan))].filter(Boolean).sort();
@@ -2008,10 +2047,12 @@ const AKSI = {
   async coverWord() { const p = aktif(), c = dataCover(p); toast('Menyiapkan berkas Word…'); simpanBerkas(await wordCover(p, c), namaCover(p, c), '.docx'); toast('Berkas Word diunduh.'); },
   async coverSalin() { const p = aktif(), c = dataCover(p); if (c.jenis === 'rpm' && !c.topik) throw new Error('Isi topik materi dulu.'); const t = promptCover(p, c); try { await navigator.clipboard.writeText(t); toast('Prompt tersalin. Tempel di aplikasi Gemini atau ChatGPT.'); } catch { const e = tirai('<h2>Prompt cover</h2><textarea readonly style="min-height:260px" aria-label="Prompt cover"></textarea><button class="btn u">Tutup</button>'); $('textarea', e).value = t; $('textarea', e).select(); $('button', e).onclick = () => e.remove(); } },
   async coverAI() { const p = aktif(), c = dataCover(p); if (c.jenis === 'rpm' && !c.topik) throw new Error('Isi topik materi dulu.'); if (!await tanya('Buat gambar dengan Gemini?', 'Google mengenakan biaya ke pemilik kunci API untuk setiap gambar.', 'Buat gambar')) return; c.hasil = await denganProses('Membuat cover', () => coverAI(p, c)); if (c.jenis !== 'bingkai') c.coverTerakhir = c.hasil; c.tampil = 'ai'; gambar(true); toast('Cover selesai. Periksa ejaannya.'); },
-  async daftar() { sekolahUmum = await db.sekolahUmum(); gambarDaftar(); }, kembaliMasuk() { gambarLogin(); },
+  async daftar() { sekolahUmum = await db.sekolahUmum(); gambarDaftar(); }, kembaliMasuk() { calon = null; gambarLogin(); },
+  async salinTeks(x) { try { await navigator.clipboard.writeText(x); toast('Tersalin.'); } catch { toast('Tidak bisa menyalin otomatis. Tekan lama teksnya untuk menyalin.'); } },
+  async lihatBukti(x) { const g = S.tunggu.find(y => y.id === x), b = await db.lihatBukti(x), e = tirai(`<h2>Bukti transfer</h2><p class="redup">${esc(g.nama)}, ${esc(namaSekolah(g.sekolah_id))}. Dikirim ${new Date(b.dikirim).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })}.</p><img alt="Bukti transfer ${esc(g.nama)}" src="${esc(b.gambar)}" style="max-width:100%;max-height:60vh;object-fit:contain;margin:0 auto;border-radius:12px"><p class="bantu" style="margin:0">Cocokkan dengan mutasi rekening sebelum menyetujui.</p><div class="baris" style="justify-content:flex-end"><button class="btn" data-t>Tutup</button><button class="btn u" data-ok>Setujui</button></div>`); $('[data-t]', e).onclick = () => e.remove(); $('[data-ok]', e).onclick = v => kerja(async () => { await AKSI.setujui(x); e.remove(); }, v.currentTarget); },
   pilihBerkas(x) { $('#' + x).click(); },
-  async setujui(x) { const g = S.tunggu.find(y => y.id === x); await db.setujui([x]); await segarkanGuru(); toast(`${g.nama} sudah bisa masuk.`); },
-  async setujuiSemua() { const n = S.tunggu.length; if (!await tanya(`Setujui ${n} guru?`, 'Pastikan nama dan sekolahnya memang benar. Setelah disetujui, mereka langsung bisa masuk.', 'Setujui semua')) return; await db.setujui(S.tunggu.map(g => g.id)); await segarkanGuru(); toast(`${n} guru sudah bisa masuk.`); },
+  async setujui(x) { const g = S.tunggu.find(y => y.id === x); if (perluBukti(g) && !await tanya(`Setujui ${g.nama} tanpa bukti?`, 'Guru ini belum mengirim bukti transfer biaya pendaftaran.', 'Tetap setujui')) return; await db.setujui([x]); await segarkanGuru(); toast(`${g.nama} sudah bisa masuk.`); },
+  async setujuiSemua() { const n = S.tunggu.length, k = S.tunggu.filter(perluBukti).length; if (!await tanya(`Setujui ${n} guru?`, `${k ? `${k} guru belum mengirim bukti transfer. ` : ''}Pastikan nama dan sekolahnya memang benar. Setelah disetujui, mereka langsung bisa masuk.`, 'Setujui semua')) return; await db.setujui(S.tunggu.map(g => g.id)); await segarkanGuru(); toast(`${n} guru sudah bisa masuk.`); },
   async tolak(x) { const g = S.tunggu.find(y => y.id === x); if (!await tanya(`Tolak pendaftaran ${g.nama}?`, 'Pendaftarannya dihapus. Orang ini bisa mendaftar lagi.', 'Tolak')) return; await db.hapus('guru', x); await segarkanGuru(); toast('Pendaftaran ditolak.'); },
   async sekolahGuru(x) { await muatSekolah(+x); S.menu = 'guru'; gambar(); },
   sekolahForm(x) {
@@ -2023,7 +2064,7 @@ const AKSI = {
   async unduhSekolah() { simpanBerkas(await buatLembar('Sekolah', KOL_SEKOLAH, S.daftar.map(x => [x.npsn || '', x.nama, x.kecamatan, x.kota, x.kepsek, x.nip]), ['Isi atau ubah kolom di lembar Sekolah, lalu unggah lewat tombol Impor Excel.', 'Sekolah dikenali dari NPSN. NPSN yang belum ada akan ditambahkan sebagai sekolah baru.', 'Sel yang kosong tidak menghapus isi yang sudah ada di aplikasi.']), 'Daftar Sekolah Majene', '.xlsx'); toast('Daftar sekolah diunduh.'); },
   async templatGuru() { simpanBerkas(await buatLembar('Guru', KOL_GURU, [], ['Isi satu guru per baris di lembar Guru. Kolom wajib: Nama Lengkap dan NPSN Sekolah.', 'NPSN tiap sekolah bisa dilihat di menu Data Sekolah.', 'Kelas: kosongkan untuk guru SMP. Untuk guru SD, isi 1 sampai 6 bagi guru kelas. Bagi guru mapel semua kelas, isi Agama, PJOK, atau Bahasa Inggris. Bila kosong, guru SD memilih sendiri saat pertama masuk.', 'Username dan Password boleh dikosongkan. Aplikasi membuatkannya dan memberi berkas daftar akun setelah impor.', 'Username: huruf, angka, titik, garis bawah, atau strip, minimal 3 huruf. Password minimal 8 karakter.']), 'Templat Impor Guru', '.xlsx'); toast('Templat diunduh.'); },
   async cepat(x) { if (IS_PREVIEW) await masuk(await db.masuk(x)); },
-  async keluar() { await simpanTunda(); try { await db.keluar(); } catch { toko.set('sesi', null); } Object.assign(S, { user: null, perangkat: [], docs: [], ringkas: [], guru: [], kalender: [], cp: [], cpBaca: null, sekolah: {}, daftar: [], rekap: {}, tunggu: [], saring: { kec: '', jenjang: '', cari: '' }, aktif: null, form: null, draf: {}, kalDraf: null, kalTahun: null, rpp: null, slide: null, cover: null, rppMode: 'satu', ai: {}, kaldikTahun: null }); gambar(); },
+  async keluar() { await simpanTunda(); try { await db.keluar(); } catch { toko.set('sesi', null); } Object.assign(S, { user: null, perangkat: [], docs: [], ringkas: [], guru: [], kalender: [], cp: [], cpBaca: null, sekolah: {}, daftar: [], rekap: {}, tunggu: [], bukti: new Set(), saring: { kec: '', jenjang: '', cari: '' }, aktif: null, form: null, draf: {}, kalDraf: null, kalTahun: null, rpp: null, slide: null, cover: null, rppMode: 'satu', ai: {}, kaldikTahun: null }); gambar(); },
   async menu(x) { await simpanTunda(); $('.tirai')?.remove(); S.menu = x; S.form = null; S.draf = {}; S.rpp = null; S.slide = null; if (x === 'atur') { S.ai = {}; for (const k of aktifAI()) if (Date.now() - (toko.get('daftar_' + k)?.t || 0) > UMUR_DAFTAR) ambilModel(k, simpananAI()[k].kunci).then(() => S.menu === 'atur' && gambarAI(k)).catch(() => { /* daftar lama tetap dipakai */ }); } if (S.user.role === 'admin' && ['dasbor', 'guru', 'sekolah'].includes(x)) await muatDaftar(); if (x === 'kalender') S.kalDraf = null; if (x === 'kaldik') S.kalender = await db.list('kalender'); if (x === 'cp') S.cpBaca = null; if (x === 'cp' || x === 'data') S.cp = await db.list('cp').catch(() => S.cp); gambar(); },
   lain() { const e = tirai(`<div class="baris antar"><h2>Menu</h2><button class="btn k" data-t>Tutup</button></div><div>${menuSaya().filter(m => !['dasbor', 'atp', 'prosem', 'rpp'].includes(m[0])).map(tombolNav).join('')}<button class="nav" data-a="keluar">${ik('keluar')}Keluar</button></div>`); e.addEventListener('click', v => { if (v.target === e || v.target.closest('[data-t]')) e.remove(); }); },
   bulan(x) { S.geserBulan = (S.geserBulan || 0) + +x; gambar(true); },
@@ -2060,9 +2101,9 @@ const AKSI = {
   async aiMuat(k) { gambarAI(k, 'Memuat daftar model…'); try { const m = await ambilModel(k, simpananAI()[k].kunci); gambarAI(k, `${m.length} model dimuat.`, false); } catch (e) { gambarAI(k, e.message, true); } },
   async hapusKunci(k) { if (!await tanya(`Hapus kunci ${PENYEDIA[k].nama}?`, 'Kunci dihapus dari browser ini. Kunci di akun penyedianya tidak ikut terhapus.')) return; const a = simpananAI(); delete a[k]; simpanAI(a); toko.set('daftar_' + k, null); toko.set('jeda_' + k, null); delete S.ai[k]; gambar(true); toast('Kunci dihapus dari browser ini.'); },
   guruForm(x) {
-    const g = S.guru.find(y => y.id === x) || { aktif: true, sekolah_id: S.sekolah.id }, e = tirai(`<h2>${g.id ? 'Ubah guru' : 'Tambah guru'}</h2><form style="display:grid;gap:14px"><label>Sekolah<select name="sekolah_id" data-c="sekKelas" required>${opsiSekolah(g.sekolah_id, S.daftar)}</select></label><p class="bantu" data-smp hidden style="margin:0">${KET_SMP}</p><label data-kelas>Kelas<select name="kelas" required>${opsiAkun(g.id ? kodeKelas(g) : '', [...(g.id ? [] : [['', 'Pilih kelas']]), [-1, 'Belum dipilih (guru memilih saat masuk)']])}</select><span class="bantu">Guru kelas terkunci di kelasnya. Guru mapel bisa semua kelas, khusus mapelnya.</span></label><label>Nama lengkap<input name="nama" required value="${esc(g.nama)}"></label><label>NIP<input name="nip" value="${esc(g.nip)}"></label><label>Username<input name="username" required minlength="3" pattern="[A-Za-z0-9._\\-]+" title="Huruf, angka, titik, garis bawah, atau strip" autocapitalize="none" value="${esc(g.username)}"></label><label>Password<input name="password" type="password" minlength="8" autocomplete="new-password" ${g.id ? '' : 'required'}><span class="bantu">Minimal 8 karakter.${g.id ? ' Kosongkan bila tidak diganti.' : ''}</span></label><label><input type="checkbox" name="aktif" ${g.aktif ? 'checked' : ''}>Akun aktif</label><div class="baris" style="justify-content:flex-end"><button type="button" class="btn" data-t>Batal</button><button class="btn u">Simpan</button></div></form>`);
+    const g = S.guru.find(y => y.id === x) || { aktif: true, sekolah_id: S.sekolah.id }, e = tirai(`<h2>${g.id ? 'Ubah guru' : 'Tambah guru'}</h2><form style="display:grid;gap:14px"><label>Sekolah<select name="sekolah_id" data-c="sekKelas" required>${opsiSekolah(g.sekolah_id, S.daftar)}</select></label>${pilihAmpu(g)}<label data-kelas>Kelas<select name="kelas" required>${opsiAkun(g.id ? kodeKelas(g) : '', [...(g.id ? [] : [['', 'Pilih kelas']]), [-1, 'Belum dipilih (guru memilih saat masuk)']])}</select><span class="bantu">Guru kelas terkunci di kelasnya. Guru mapel bisa semua kelas, khusus mapelnya.</span></label><label>Nama lengkap<input name="nama" required value="${esc(g.nama)}"></label><label>NIP<input name="nip" value="${esc(g.nip)}"></label><label>Username<input name="username" required minlength="3" pattern="[A-Za-z0-9._\\-]+" title="Huruf, angka, titik, garis bawah, atau strip" autocapitalize="none" value="${esc(g.username)}"></label><label>Password<input name="password" type="password" minlength="8" autocomplete="new-password" ${g.id ? '' : 'required'}><span class="bantu">Minimal 8 karakter.${g.id ? ' Kosongkan bila tidak diganti.' : ''}</span></label><label><input type="checkbox" name="aktif" ${g.aktif ? 'checked' : ''}>Akun aktif</label><div class="baris" style="justify-content:flex-end"><button type="button" class="btn" data-t>Batal</button><button class="btn u">Simpan</button></div></form>`);
     e.querySelector('[data-t]').onclick = () => e.remove(); UBAH.sekKelas(e.querySelector('[name=sekolah_id]'));
-    e.querySelector('form').onsubmit = v => { v.preventDefault(); v.stopPropagation(); const d = data(v.target); kerja(async () => { await db.simpanGuru({ ...(g.id && { id: g.id }), nama: d.nama, nip: d.nip, username: d.username, password: d.password, aktif: d.aktif === 'on', sekolah_id: d.sekolah_id, ...uraiKelas(d.kelas ?? -1) }); e.remove(); await segarkanGuru(+d.sekolah_id); toast('Data guru disimpan.'); }, v.submitter); };
+    e.querySelector('form').onsubmit = v => { v.preventDefault(); v.stopPropagation(); const d = data(v.target); kerja(async () => { await db.simpanGuru({ ...(g.id && { id: g.id }), nama: d.nama, nip: d.nip, username: d.username, password: d.password, aktif: d.aktif === 'on', sekolah_id: d.sekolah_id, ...uraiKelas(d.kelas ?? -1), mapel_ampu: ampuDipilih(v.target) }); e.remove(); await segarkanGuru(+d.sekolah_id); toast('Data guru disimpan.'); }, v.submitter); };
   },
   async guruHapus(x) { const g = S.guru.find(y => y.id === x), n = S.perangkat.filter(p => p.guru_id === x).length; if (!await tanya(`Hapus ${g.nama}?`, `Akun${n ? ` dan ${n} perangkat ajar miliknya` : ''} akan dihapus permanen. Untuk menutup akses saja, ubah statusnya menjadi nonaktif.`)) return; await db.hapus('guru', x); await segarkanGuru(); toast('Guru dihapus.'); },
   cpPilih() { $('#cpBerkas').click(); }, cpBatal() { S.cpBaca = null; gambar(true); },
@@ -2080,8 +2121,9 @@ const UBAH = {
   logoCover: async e => { const f = e.files[0]; e.value = ''; if (!f) return; cekGambar(f); const c = dataCover(aktif()); c.logo = await kecilkan(f, 420); c.tampil = 'app'; toko.set('logo_' + S.user.id, c.logo); gambar(true); toast('Logo dipasang.'); },
   hasilCover: async e => { const f = e.files[0]; e.value = ''; if (!f) return; cekGambar(f); const c = dataCover(aktif()), u = await bacaUrl(f); await muatGambar(u); c.hasil = u; c.tampil = 'ai'; if (c.jenis !== 'bingkai') c.coverTerakhir = u; gambar(true); toast('Gambar terpasang.'); },
   pilihS: async e => { await muatSekolah(+e.value); S.form = S.form && !S.form.id ? {} : null; S.draf = {}; gambar(true); },
+  bukti: async e => { const f = e.files[0]; if (!f || !calon) return; const b = $('[data-x=bukti]'); b.disabled = true; b.textContent = 'Mengirim…'; try { await db.kirimBukti(calon.username, calon.password, await fotoBukti(f)); calon.bukti = true; gambarBayar(); } catch (x) { gambarBayar(terjemah(x)); } },
   kecDaftar: e => { e.form.sekolah_id.innerHTML = opsi('', [['', 'Pilih sekolah'], ...sekolahUmum.filter(x => x.kecamatan === e.value).sort((a, b) => jenjang(a).localeCompare(jenjang(b)) || a.nama.localeCompare(b.nama, 'id', { numeric: true })).map(x => [x.id, x.nama])]); UBAH.sekKelas(e.form.sekolah_id); },
-  sekKelas: e => { const smp = jenjang([...sekolahUmum, ...S.daftar].find(x => x.id === +e.value)) === 'SMP', f = e.form; $('[data-smp]', f).hidden = !smp; $('[data-kelas]', f).hidden = smp; f.kelas.disabled = smp; },
+  sekKelas: e => { const s = [...sekolahUmum, ...S.daftar].find(x => x.id === +e.value), smp = jenjang(s) === 'SMP', f = e.form, by = $('[data-biaya]', f); $('[data-smp]', f).hidden = !smp; if (by) by.hidden = !s || !wajibBayar(s); $('[data-kelas]', f).hidden = smp; f.kelas.disabled = smp; },
   saring: e => { S.saring[e.dataset.x] = e.value; gambar(true); },
   imporS: async e => {
     const f = e.files[0]; e.value = ''; if (!f) return; const rows = await bacaLembar(f, ['NPSN', 'Nama Sekolah']), lama = [], baru = [], salah = [], npsnAda = new Set();
@@ -2153,7 +2195,7 @@ const UBAH = {
   agP: e => { const [s, i, z] = e.dataset.x.split('.'), a = S.kalDraf[s].agenda[i]; a[z][1] = +e.value; if (z === 'dari' && (a.sampai[0] * 10 + a.sampai[1]) < (a.dari[0] * 10 + a.dari[1])) a.sampai = [...a.dari]; gambar(true); }
 };
 const KIRIM = {
-  async fLogin(d) { try { const u = d.u.trim(); await masuk(await db.masuk(u.includes('@') ? 'admin' : 'guru', u, d.p)); } catch (e) { S.user = null; gambarLogin(terjemah(e), d.u); $('#fLogin [name=p]').focus(); } },
+  async fLogin(d) { try { const u = d.u.trim(); await masuk(await db.masuk(u.includes('@') ? 'admin' : 'guru', u, d.p)); } catch (e) { S.user = null; if (e.tunggu && wajibBayar({ nama: e.tunggu.sekolah })) { calon = { nama: e.tunggu.nama, username: e.tunggu.username, password: d.p, bukti: e.tunggu.bukti }; return gambarBayar(); } gambarLogin(terjemah(e), d.u); $('#fLogin [name=p]').focus(); } },
   async fPerangkat(d) {
     const { id, pilihMapel, ...x } = d; if (!x.mapel) throw new Error('Isi nama mata pelajaran dulu.'); for (const k of ['kelas', 'jp', 'menit']) x[k] = +x[k]; if (S.user.role === 'guru') x.guru_id = S.user.id;
     if (!x.guru_id) throw new Error('Pilih guru pemilik dulu.');
@@ -2194,7 +2236,9 @@ const KIRIM = {
   async fKelas(d) { const k = uraiKelas(d.kelas); await db.pilihKelas(k); Object.assign(S.user, k); gambar(); toast(`Akun Anda tercatat sebagai ${k.mapel_khusus ? namaKelas(k) : 'guru ' + namaKelas(k)}.`); },
   async fDaftar(d) {
     const g = t => { const e = $('#fDaftar [role=alert]'); if (e) e.textContent = t; }; g(''); if (d.password !== d.ulang) return g('Kedua password tidak sama.');
-    try { await db.daftarkan({ ...d, ...uraiKelas(d.kelas ?? -1) }); } catch (e) { return g(terjemah(e)); }
+    const f = $('#fDaftar'), sek = sekolahUmum.find(x => x.id === +d.sekolah_id), mapel_ampu = ampuDipilih(f); delete d.ampu; if (jenjang(sek) === 'SMP' && !mapel_ampu) return g('Pilih minimal satu mata pelajaran yang diampu.');
+    try { await db.daftarkan({ ...d, ...uraiKelas(d.kelas ?? -1), mapel_ampu }); } catch (e) { return g(terjemah(e)); }
+    if (wajibBayar(sek)) { calon = { nama: d.nama, username: d.username.toLowerCase(), password: d.password, bukti: false }; return gambarBayar(); }
     root.innerHTML = `<div class="masuk"><form class="kaca"><div class="sapa" style="padding:0"><div class="foto" style="margin:0">${maskot('l')}</div></div><div style="text-align:center"><h1>Pendaftaran terkirim</h1><p style="margin-top:8px">Setelah disetujui Admin, masuk dengan username <b>${esc(d.username.toLowerCase())}</b> dan password yang tadi dibuat.</p></div><button type="button" class="btn u" data-a="kembaliMasuk">Ke halaman masuk</button></form></div>`;
   }
 };
