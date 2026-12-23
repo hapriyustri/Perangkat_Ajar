@@ -611,7 +611,7 @@ const DOK = {
       if (cad) { baris([sel(T('Cadangan', { b: 1 }), { vm: 1, f: G.cad }), sel(`Pengayaan / Remedial / Cadangan Semester ${sem}`, { vm: 1 }), c(cad.pert), c(`${cad.jp} JP`)], cad.sel, 'Digunakan bila jam efektif berkurang'); topik.push(['Cadangan', 'Digunakan bila jam efektif berkurang']); }
       badan.forEach((r, q) => { const kiri = r.length - n - 1; for (let i = n - 1; i >= 0; i--) { const at = kiri + i, asas = k.list[i].jenis === 'asesmen'; if (r[at] === null) q ? r.splice(at, 1) : r[at] = c(T(nama[i], { b: asas }), { f: asas ? G.asas : G.libur, rs: badan.length, vt: 1, m: 0 }); } });
       // huruf tabel mengecil bila perlu supaya satu semester muat di satu halaman
-      const maks = Math.max(1, ...nama.map(x => x?.length || 0)), ruang = sem === 1 ? 236 : 350, tinggiIsi = u => topik.reduce((a, [t, z]) => a + Math.max(Math.ceil(t.length * u * .43 / 205), Math.ceil(z.length * u * .5 / 56), 1) * u * 1.17 + 3, 0), uk = [9, 8.5, 8, 7.5].find(u => tinggiIsi(u) <= ruang) || 7, isiPt = Math.max(tinggiIsi(uk), Math.min(ruang, badan.length * 14)), tb = Math.floor(9720 / n);
+      const maks = Math.max(1, ...nama.map(x => x?.length || 0)), ruang = 236, tinggiIsi = u => topik.reduce((a, [t, z]) => a + Math.max(Math.ceil(t.length * u * .43 / 205), Math.ceil(z.length * u * .5 / 56), 1) * u * 1.17 + 3, 0), uk = [9, 8.5, 8, 7.5].find(u => tinggiIsi(u) <= ruang) || 7, isiPt = Math.max(tinggiIsi(uk), Math.min(ruang, badan.length * 14)), tb = Math.floor(9720 / n);
       return { nama: `Semester ${SEM[sem]}`, judul: 'PROGRAM SEMESTER (PROSEM)', sub: `KURIKULUM MERDEKA - TAHUN PELAJARAN ${p.tahun}`, bagian: `${HURUF[sem - 1]}. Program Semester ${SEM[sem]} (${k.bulan[0].nama} s.d. ${k.bulan.at(-1).nama} ${sem === 1 ? y1 : y2})`,
         id: [['Mata Pelajaran', p.mapel], ['Satuan Pendidikan', S.sekolah.nama || '-'], ['Kelas / Fase', `${ROMAWI[p.kelas]} / ${p.fase}`], ['Tahun Pelajaran', p.tahun], ['Penyusun', p.penyusun]],
         tabel: { t: 'tabel', kecil: 1, kepala: 2, font: 'Arial Narrow', uk, tinggi: Math.max(15, Math.ceil(maks * 5.2 / badan.length)), tinggiWord: Math.max(12, isiPt / badan.length), hurufTegak: Math.max(5.5, Math.min(9, isiPt / (maks * .43))), w: [1500, 4200, 450, 700, ...k.list.map(() => tb), 17770 - 6850 - tb * n],
@@ -619,7 +619,7 @@ const DOK = {
         ttd: tandaTangan(p) };
     });
     const warna = { t: 'warna', v: [['2E75B6', 'Materi Pembelajaran (JP)'], ['BF9000', 'Asesmen Sumatif'], ['808080', 'Libur / Kegiatan Khusus']] };
-    return { nama: `PROSEM ${p.mapel} Kelas ${p.kelas} ${p.tahun.replace('/', '-')}`, hal: { w: 18709, h: 12190, m: 460 }, uk: 9, ukUmum: 10, font: 'Times New Roman', lembar, warna, blok: lembar.flatMap((l, i) => [...(i ? [{ t: 'hal' }] : [{ t: 'jd', v: l.judul }, { t: 'sb', v: l.sub, rapat: 1 }, { t: 'id', rows: l.id, rapat: 1 }]), { t: 'bagian', v: l.bagian }, l.tabel, warna, l.ttd]) };
+    return { nama: `PROSEM ${p.mapel} Kelas ${p.kelas} ${p.tahun.replace('/', '-')}`, hal: { w: 18709, h: 12190, m: 460 }, uk: 9, ukUmum: 10, font: 'Times New Roman', lembar, warna, blok: lembar.flatMap((l, i) => [...(i ? [{ t: 'hal' }] : []), { t: 'jd', v: l.judul }, { t: 'sb', v: l.sub, rapat: 1 }, { t: 'id', rows: l.id, rapat: 1 }, { t: 'bagian', v: l.bagian }, l.tabel, warna, l.ttd]) };
   },
   rpp(p, d) {
     const x = d.isi, r = x.rpp, l = x.lamp, f = x.form, P = x.pertemuan, bab = f.mode === 'bab', rows = [];
