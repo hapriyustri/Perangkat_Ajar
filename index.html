@@ -61,6 +61,7 @@ position:fixed;inset:0;z-index:999999;background:#FBF2EA;color:var(--tinta);font
 /* lembar dokumen */
 #pa .lembar{background:#fff;border:1px solid #fff;box-shadow:var(--timbul);border-radius:20px;padding:26px;overflow-x:auto;font:14px/1.5 Arial,Helvetica,sans-serif;color:#111}
 #pa .lembar.bk-ceria{border:3px solid #8A6CD6;outline:1px solid rgba(138,108,214,.4);outline-offset:-9px}#pa .lembar.bk-formal{border:3px solid #14315C;outline:2px solid #C39A3B;outline-offset:-9px;border-radius:6px}#pa .lembar.bk-gambar{border:3px solid #A79BB5}
+#pa .kol2{column-count:2;column-gap:28px;column-rule:1px solid #cfd6dd}#pa .kol2 table.d{break-inside:avoid}@media(max-width:900px){#pa .kol2{column-count:1}}#pa .so{display:grid;grid-template-columns:minmax(0,1fr) 130px 130px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--garis)}@media(max-width:760px){#pa .so{grid-template-columns:1fr 1fr}#pa .so>b{grid-column:1/-1}#pa .usT{grid-column:1/-1!important}}
 #pa .lembar .jd{text-align:center;font-weight:700;font-size:18px}#pa .lembar .sb{text-align:center;font-weight:700;margin-bottom:12px}
 #pa .lembar .bar{background:#1F4E78;color:#fff;font-weight:700;padding:6px 10px;margin:18px 0 10px}
 #pa .lembar table.d{border-collapse:collapse;width:100%;margin:0 0 14px}#pa .lembar table.d td{border:1px solid #7f8c98;padding:6px 8px;vertical-align:top}
@@ -236,7 +237,7 @@ function bacaCP(teksCP) {
 const daftarButir = el => el.filter(e => !e.proses).map(e => `${e.elemen}\n${e.butir.map(b => `  [${b.kode}] ${b.t}`).join('\n')}`).join('\n');
 
 // ---------- STATE ----------
-const S = { user: null, menu: 'dasbor', perangkat: [], ringkas: [], docs: [], aktif: null, sekolah: {}, daftar: [], rekap: {}, tunggu: [], bukti: new Set(), saring: { kec: '', jenjang: '', cari: '' }, guru: [], kalender: [], cp: [], cpBaca: null, geserBulan: 0, sem: 1, rpp: null, slide: null, kaldikTahun: null, kalTahun: null, kalDraf: null, form: null, draf: {}, jurnal: [], jBuka: null, jForm: null, jCatat: null, jGuru: null, ai: {} };
+const S = { user: null, menu: 'dasbor', perangkat: [], ringkas: [], docs: [], aktif: null, sekolah: {}, daftar: [], rekap: {}, tunggu: [], bukti: new Set(), saring: { kec: '', jenjang: '', cari: '' }, guru: [], kalender: [], cp: [], cpBaca: null, geserBulan: 0, sem: 1, rpp: null, slide: null, kaldikTahun: null, kalTahun: null, kalDraf: null, form: null, draf: {}, jurnal: [], jBuka: null, jForm: null, jCatat: null, jGuru: null, soal: null, soalForm: null, soalTab: null, ai: {} };
 const aktif = () => S.perangkat.find(p => p.id === S.aktif);
 const dok = (jenis, sem = 0) => S.docs.find(d => d.jenis === jenis && d.semester === sem);
 const tahunKini = () => { const d = new Date(), y = d.getFullYear() - (d.getMonth() < 5 ? 1 : 0); return `${y}/${y + 1}`; };
@@ -253,7 +254,7 @@ function terjemah(e) {
   if (/guru_username_key/.test(m)) return 'Username sudah dipakai guru lain.';
   if (/sekolah_npsn_key/.test(m)) return 'NPSN itu sudah dipakai sekolah lain di daftar.';
   if (/guru_sekolah_id_fkey/.test(m)) return 'Sekolah ini masih punya guru. Pindahkan atau hapus gurunya dulu.';
-  if (/Could not find the .*(function|column|table .*(bukti_daftar|jurnal))|(menunggu|sekolah_id|npsn|kecamatan|kelas|mapel_khusus|mapel_ampu)\W.*does not exist/i.test(m)) return 'Database belum diperbarui. Jalankan berkas 9_jurnal.sql di Supabase SQL Editor, lalu coba lagi.';
+  if (/Could not find the .*(function|column|table .*(bukti_daftar|jurnal))|dokumen_jenis_check|(menunggu|sekolah_id|npsn|kecamatan|kelas|mapel_khusus|mapel_ampu)\W.*does not exist/i.test(m)) return 'Database belum diperbarui. Jalankan berkas 10_soal.sql di Supabase SQL Editor, lalu coba lagi.';
   if (/guru_username_check|guru_check/.test(m)) return 'Username minimal 3 huruf.';
   if (/public\.cp\b|relation "cp"/.test(m)) return 'Tabel CP belum ada di database. Jalankan berkas 3_tambah_cp.sql di Supabase SQL Editor, lalu coba lagi.';
   if (/kalender_tahun_key/.test(m)) return 'Kalender tahun ini sudah ada.';
@@ -356,7 +357,7 @@ const dbContoh = {
   async setujui(ids) { mem.guru.filter(g => ids.includes(g.id)).forEach(g => Object.assign(g, { aktif: true, menunggu: false })); return ids.length; },
   async imporGuru(rows) { const h = []; for (const { baris, password, ...g } of rows) { try { await this.simpanGuru({ ...g, aktif: true }); h.push({ baris, galat: '' }); } catch (e) { h.push({ baris, galat: e.message }); } } return h; },
   async dataSekolah(id) { const guru = mem.guru.filter(g => g.sekolah_id === id && !g.menunggu), perangkat = mem.perangkat.filter(p => guru.some(g => g.id === p.guru_id)), r = await this.ringkas(); return salin({ guru, perangkat, ringkas: r.filter(d => perangkat.some(p => p.id === d.perangkat_id)) }); },
-  async rekap() { const o = {}; for (const x of mem.sekolah) { const d = await this.dataSekolah(x.id), rpp = d.ringkas.filter(y => y.jenis === 'rpp').length; if (d.guru.length) o[x.id] = { guru: d.guru.length, perangkat: d.perangkat.length, inti: d.ringkas.length - rpp, rpp }; } return o; },
+  async rekap() { const o = {}; for (const x of mem.sekolah) { const d = await this.dataSekolah(x.id), rpp = d.ringkas.filter(y => y.jenis === 'rpp').length; if (d.guru.length) o[x.id] = { guru: d.guru.length, perangkat: d.perangkat.length, inti: d.ringkas.filter(y => !['rpp', 'soal'].includes(y.jenis)).length, rpp }; } return o; },
   async sekolahSaya() { return salin(mem.sekolah.find(x => x.id === S.user.sekolah_id)); },
   async sekolahUmum() { return salin(mem.sekolah); },
   async daftarkan({ ulang, password, ...d }) { await this.simpanGuru({ ...d, aktif: false, menunggu: true }); },
@@ -398,11 +399,11 @@ async function muatSekolah(id) {
 }
 async function pilihPerangkat(id) {
   await simpanTunda();
-  S.aktif = id; S.rpp = null; S.slide = null; toko.set('aktif', id);
+  S.aktif = id; S.rpp = null; S.slide = null; S.soal = null; S.soalForm = null; toko.set('aktif', id);
   S.docs = id ? await db.list('dokumen', { perangkat_id: id }) : [];
 }
 async function simpanDok(jenis, sem, isi, topik = '', id) {
-  id ||= jenis === 'rpp' ? undefined : dok(jenis, sem)?.id;
+  id ||= jenis === 'rpp' || jenis === 'soal' ? undefined : dok(jenis, sem)?.id;
   const r = await db.simpan('dokumen', { ...(id && { id }), perangkat_id: S.aktif, jenis, semester: sem, topik, isi, diubah: new Date().toISOString() });
   const i = S.docs.findIndex(d => d.id === r.id);
   if (i < 0) { S.docs.push(r); S.ringkas.push({ id: r.id, perangkat_id: r.perangkat_id, jenis, semester: sem }); } else S.docs[i] = r;
@@ -551,6 +552,36 @@ const DOK = {
         ...r.map(({ y, i }, n) => { const q = `pertemuan.${i}`, e = (k, o = {}) => T(y[k], { p: `${q}.${k}`, ...o }); return [...(n ? [] : [sel([T(NAMA_HARI[new Date(utcISO(t)).getUTCDay()], { b: 1 }), T(tglIndo(t))], { f: W.terang, rs: r.length })]), sel(e('jam'), C), sel([T(y.kelas, { b: 1 }), T(y.mapel)]), sel(e('tujuan', y.tujuan.length > 1 ? { l: 'n' } : { baris: 1 })), sel(e('pokok')), sel(e('rincian', { l: 'n' })), sel(e('hasil')), sel(e('hadir'), C), sel(e('absen')), sel(e('ket'))]; })] }; }),
       { t: 'ttd', kiri: ['Mengetahui,', `Kepala ${S.sekolah.nama || 'Sekolah'}`, S.sekolah.kepsek || '................................', S.sekolah.nip], kanan: [`${S.sekolah.kota || '....................'}, ${tglIndo(x.sampai)}`, g.jabatan || 'Guru Mata Pelajaran', g.penyusun || '................................', g.nip] }] };
   },
+  soal(p, d, bagian = 'semua') {
+    const x = d.isi, f = x.form, L = x.soal, us = f.jenis === 'us', e = (i, k, o = {}) => T(L[i][k], { p: `soal.${i}.${k}`, ...o }), judul = JENIS_SOAL[f.jenis][1], sem = f.jenis === 'us' || f.jenis === 'asat' ? '' : ` / ${SEM[f.sem]}`, kota = (S.sekolah.kota || '....................').toUpperCase(), P = { w: 11906, h: 16838, m: 850 }, KOL = 4870, blok = [];
+    const stimulus = (i, w) => { const s = L[i], o = []; if (s.bacaan) o.push({ t: 'p', kn: 1, x: e(i, 'bacaan') }); if (s.gambar) o.push({ t: 'tabel', kn: 1, sempit: 1, w: [w], rows: [[sel(e(i, 'gambar', { lab: '[Gambar:', akhir: ']' }), { f: 'F2F2F2' })]] }); if (s.tabel) { const n = s.tabel.kepala.length, k = Math.floor(w / n); o.push({ t: 'tabel', kn: 1, sempit: 1, padat: 1, w: s.tabel.kepala.map(() => k), rows: [s.tabel.kepala.map(z => sel(T(z, { b: 1 }), { f: W.terang, al: 'c' })), ...s.tabel.baris.map(r => r.map(z => sel(z)))] }); } return o; };
+    const total = L.reduce((a, s) => a + s.skor, 0), kelompok = JB.map(b => ({ b, i: L.map((s, i) => i).filter(i => L[i].bentuk === b) })).filter(g => g.i.length);
+    if (bagian === 'semua' || bagian === 'kisi') {
+      const w = us ? [500, 2050, 1300, 1300, 1800, 950, 850, 3000, 1938, 850, 600] : [500, 2250, 1450, 1300, 2000, 1100, 850, 3938, 1100, 650];
+      blok.push({ t: 'seksi', hal: LANSKAP }, { t: 'jd', v: `KISI-KISI ${judul}` }, { t: 'sb', v: `TAHUN PELAJARAN ${p.tahun}` }, { t: 'id', rows: [['Satuan Pendidikan', S.sekolah.nama || '-'], ['Mata Pelajaran', p.mapel], [`Kelas / Fase${sem ? ' / Semester' : ''}`, `${ROMAWI[p.kelas]} / ${p.fase}${sem}`], ['Jumlah Soal', `${L.length} butir`], ['Alokasi Waktu', `${f.waktu} menit`], ['Penyusun', p.penyusun || '-']] },
+        { t: 'tabel', padat: 1, kepala: 1, w, rows: [['No', 'Tujuan Pembelajaran', 'Ruang Lingkup Materi', 'Level Kognitif (Bloom)', 'Indikator Soal', 'Bentuk Soal', 'Nomor Soal', 'Naskah Soal', ...(us ? ['Pilihan Jawaban'] : []), 'Kunci Jawaban', 'Skor'].map(k => kepala(k)), ...L.map((s, i) => {
+          const opsi = s.opsi.length ? [e(i, 'opsi', { l: 'a' })] : [], naskah = [...(s.bacaan ? [e(i, 'bacaan')] : []), ...(s.gambar ? [e(i, 'gambar', { lab: '[Gambar:', akhir: ']' })] : []), ...(s.tabel ? [T([s.tabel.kepala, ...s.tabel.baris].map(r => r.join(' | ')).join('\n'))] : []), e(i, 'soal')];
+          return [sel(String(i + 1), { al: 'c' }), sel([...(s.kelas ? [T(`Kelas ${romawi(s.kelas)}`, { b: 1 })] : []), e(i, 'tujuan')]), sel(e(i, 'materi')), sel(T(`${s.level}\n${LEVEL[s.level]}`), { al: 'c' }), sel(e(i, 'indikator')), sel(BENTUK[s.bentuk].nama), sel(String(s.no), { al: 'c' }), sel(us ? naskah : [...naskah, ...opsi]), ...(us ? [sel(opsi)] : []), sel(e(i, 'kunci'), s.bentuk === 'isian' || s.bentuk === 'uraian' ? {} : { al: 'c' }), sel(String(s.skor), { al: 'c' })];
+        })] }, tandaTangan(p));
+    }
+    if (bagian === 'semua' || bagian === 'soal') {
+      blok.push({ t: 'seksi', hal: P }, ...[`PEMERINTAH KABUPATEN ${kota}`, 'DINAS PENDIDIKAN DAN KEBUDAYAAN', (S.sekolah.nama || '').toUpperCase()].map(v => ({ t: 'p', rapat: 1, al: 'c', x: T(v, { b: 1 }) })), { t: 'jd', v: judul }, { t: 'sb', v: `TAHUN PELAJARAN ${p.tahun}`, rapat: 1 },
+        { t: 'tabel', padat: 1, sempit: 1, w: [1900, 3850, 1500, 2950], rows: [['Mata Pelajaran', p.mapel, 'Waktu', `${f.waktu} menit`], [`Kelas${sem ? ' / Semester' : ''}`, `${ROMAWI[p.kelas]}${sem}`, 'Jumlah Soal', `${L.length} butir`], ['Nama', '', 'Nomor Absen', ''], ['Hari/Tanggal', '', 'Nilai', '']].map(r => r.map((v, i) => sel(T(v, { b: !(i % 2) }), { f: i % 2 ? undefined : W.terang }))) },
+        { t: 'p', kn: 1, x: T('Petunjuk pengerjaan', { b: 1 }) }, { t: 'p', x: T(['Berdoalah sebelum mengerjakan.', 'Tulis nama dan nomor absen di tempat yang tersedia.', 'Bacalah setiap soal dengan teliti, lalu kerjakan soal yang dianggap mudah lebih dulu.', 'Periksa kembali jawaban sebelum dikumpulkan.'], { l: 'n' }) }, { t: 'seksi', hal: P, kolom: 2, sambung: 1 });
+      kelompok.forEach(({ b, i: l }, g) => {
+        blok.push({ t: 'p', kn: 1, x: T(`${hurufKe(g)}. ${BENTUK[b].nama}`, { b: 1 }) }, { t: 'p', kn: 1, x: T(BENTUK[b].petunjuk, { i: 1 }) });
+        if (b === 'jodoh') { const n = Math.max(l.length, x.pasangan.length); blok.push({ t: 'tabel', sempit: 1, padat: 1, kepala: 1, w: [2750, 420, KOL - 3170], rows: [[sel(T('Pernyataan', { b: 1 }), { f: W.terang, al: 'c' }), sel('', { f: W.terang }), sel(T('Jawaban', { b: 1 }), { f: W.terang, al: 'c' })], ...Array.from({ length: n }, (_, k) => [sel(l[k] != null ? e(l[k], 'soal', { lab: `${L[l[k]].no}.` }) : ''), sel(l[k] != null ? '....' : ''), sel(x.pasangan[k] != null ? T(x.pasangan[k], { p: `pasangan.${k}`, lab: `${hurufKe(k)}.` }) : '')])] }); return; }
+        for (const i of l) { const s = L[i], st = stimulus(i, KOL); if (st.length) blok.push({ t: 'p', kn: 1, x: T(`Perhatikan ${[s.bacaan && 'bacaan', s.gambar && 'gambar', s.tabel && 'tabel'].filter(Boolean).join(' dan ')} berikut untuk soal nomor ${s.no}!`, { i: 1 }) }, ...st); blok.push({ t: 'p', kn: s.opsi.length || b === 'uraian', x: e(i, 'soal', { lab: `${s.no}.` }) }); if (s.opsi.length) blok.push({ t: 'p', kn: 1, rapat: 1, x: e(i, 'opsi', { l: 'a' }) }); if (b === 'uraian') blok.push({ t: 'titik', n: 4 }); }
+      });
+    }
+    if (bagian === 'semua' || bagian === 'kunci') {
+      blok.push({ t: 'seksi', hal: P }, { t: 'jd', v: 'KUNCI JAWABAN DAN PEDOMAN PENSKORAN' }, { t: 'sb', v: `${judul}, ${p.mapel} KELAS ${romawi(p.kelas)}`.toUpperCase() },
+        { t: 'tabel', padat: 1, kepala: 1, w: [700, 2700, 6006, 800], rows: [['No', 'Kunci Jawaban', 'Pembahasan / Pedoman', 'Skor'].map(k => kepala(k)), ...kelompok.flatMap(({ b, i: l }) => [[sel(T(BENTUK[b].nama, { b: 1 }), { span: 4, f: W.muda })], ...l.map(i => { const s = L[i], h = /^[A-Z](, [A-Z])*$/.test(s.kunci) ? s.kunci.split(', ') : [], arti = h.map(k => b === 'jodoh' ? x.pasangan[k.charCodeAt(0) - 65] : s.opsi[k.charCodeAt(0) - 65]).filter(Boolean); return [sel(String(s.no), { al: 'c' }), sel([e(i, 'kunci', { b: 1 }), ...(b !== 'isian' && b !== 'uraian' && arti.length ? [T(arti.join('; '))] : [])]), sel(b === 'uraian' ? e(i, 'pedoman', { l: 'b' }) : e(i, 'pembahasan')), sel(String(s.skor), { al: 'c' })]; })])] },
+        { t: 'p', kn: 1, x: T('Pedoman penskoran', { b: 1 }) }, { t: 'tabel', kn: 1, padat: 1, kepala: 1, w: [2100, 900, 1100, 5006, 1100], rows: [['Bentuk Soal', 'Jumlah', 'Skor per Soal', 'Ketentuan', 'Skor Maksimal'].map(k => kepala(k)), ...kelompok.map(({ b, i: l }) => [sel(BENTUK[b].nama), sel(String(l.length), { al: 'c' }), sel(String(f.skor[b]), { al: 'c' }), sel(BENTUK[b].nilai), sel(String(l.reduce((a, i) => a + L[i].skor, 0)), { al: 'c' })]), [sel(T('Jumlah skor maksimal', { b: 1 }), { span: 4, f: W.terang }), sel(T(String(total), { b: 1 }), { al: 'c', f: W.terang })]] },
+        { t: 'p', kn: 1, x: T(`Nilai = (skor yang diperoleh ÷ ${total}) × 100`, { b: 1 }) }, { ...tandaTangan(p), kn: 1 });
+    }
+    return { nama: `${{ semua: 'Soal dan Kisi-kisi', kisi: 'Kisi-kisi', soal: 'Lembar Soal', kunci: 'Kunci Jawaban' }[bagian]} ${judul.match(/\((\w+)\)/)?.[1] || (us ? 'Ujian Sekolah' : 'Sumatif Harian')} ${p.mapel} Kelas ${p.kelas}`.slice(0, 100), hal: blok[0].hal, uk: 9, ukUmum: 10, blok };
+  },
   prota(p, d) {
     const bab = daftarBab(p), rows = [];
     let total = 0;
@@ -676,10 +707,12 @@ function htmlBagian(x) {
   const t = esc(teks(x)), st = (x.b ? 'font-weight:700;' : '') + (x.i ? 'font-style:italic;' : '');
   const isi = x.p ? `<${x.lab || x.num ? 'span' : 'div'} class="ed" contenteditable="true" spellcheck="false" role="textbox" aria-label="Ubah teks" data-p="${x.p}" data-l="${x.l || ''}" data-num="${x.num || ''}" data-ulang="${x.ulang || ''}" data-baris="${x.baris || ''}" style="${st}${x.lab || x.num ? 'display:inline;' : ''}">${t}</${x.lab || x.num ? 'span' : 'div'}>` : `<div style="${st}white-space:pre-wrap">${t}</div>`;
   if (x.num) return `<div>${esc(x.layar || '')}${isi}${esc(x.akhir || '')}</div>`;
-  return x.lab ? `<div style="margin-bottom:4px"><b>${esc(x.lab)}</b> ${isi}</div>` : isi;
+  return x.lab ? `<div style="margin-bottom:4px"><b>${esc(x.lab)}</b> ${isi}${esc(x.akhir || '')}</div>` : isi;
 }
 function htmlDok(m, aksi) {
+  let kolom = false; const tutup = () => { const t = kolom ? '</div>' : ''; kolom = false; return t; };
   return `<div class="lembar${m.garis ? ' hitam' : ''}${m.pakaiBingkai ? ' bk-' + setelanBingkai().gaya : ''}"${m.font ? ` style="font-family:'${m.font}',serif"` : ''}>${m.blok.map(b => {
+    if (b.t === 'seksi') { const t = tutup(); kolom = b.kolom > 1; return t + (kolom ? '<div class="kol2">' : ''); }
     if (b.t === 'jd' || b.t === 'sb') return `<div class="${b.t}">${esc(b.v)}</div>`;
     if (b.t === 'bar') return `<div class="bar">${esc(b.v)}</div>`;
     if (b.t === 'id') return `<table class="id" style="margin:0 0 14px"><tbody>${b.rows.map(r => `<tr><td>${b.biasa ? esc(r[0]) : `<b>${esc(r[0])}</b>`}</td><td>:</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>`;
@@ -693,8 +726,8 @@ function htmlDok(m, aksi) {
     if (b.t === 'ttd' && b.rata) return `<table class="ttd" style="min-width:900px"><tbody><tr>${[b.kiri, b.kanan].map((k, i) => `<td style="text-align:left;width:${i ? 28 : 72}%;${i ? '' : 'padding-left:13%'}">${k.slice(0, 3).map(x => esc(x) || '&nbsp;').join('<br>')}<br><br><br><br><b><u>${esc(k[3])}</u></b><br>NIP. ${esc(k[4] || '-')}</td>`).join('')}</tr></tbody></table>`;
     if (b.t === 'ttd') return `<table class="ttd"><tbody><tr>${[b.kiri, b.kanan].map(k => `<td>${esc(k[0])}<br>${esc(k[1])}<br><br><br><br><b><u>${esc(k[2])}</u></b><br>NIP. ${esc(k[3] || '-')}</td>`).join('')}</tr></tbody></table>`;
     const tot = b.w.reduce((a, c) => a + c), ax = aksi && b.rows.some(r => r.aksi);
-    return `<table class="d ${b.kecil ? 'kecil' : ''}" style="${b.font ? `font-family:'${b.font}',Arial,sans-serif;` : ''}table-layout:fixed;min-width:${b.kecil ? 1180 : tot > 12000 ? 900 : 560}px"><colgroup>${b.w.map(w => `<col style="width:${(w / tot * 100).toFixed(3)}%">`).join('')}${ax ? '<col style="width:84px">' : ''}</colgroup><tbody>${b.rows.map((r, i) => `<tr${b.tinggi && i > 1 ? ` style="height:${b.tinggi * 1.35}px"` : ''}>${r.map(c => `<td${c.span ? ` colspan="${c.span}"` : ''}${c.rs ? ` rowspan="${c.rs}"` : ''} style="${c.f ? `background:#${c.f};` : ''}${c.c ? `color:#${c.c};` : ''}${c.al === 'c' ? 'text-align:center;' : ''}${c.vm ? 'vertical-align:middle;' : ''}${c.m === 0 ? 'padding:2px 0;' : ''}">${c.vt ? `<div class="vt"${c.isi[0].b ? ' style="font-weight:700"' : ''}>${esc(teks(c.isi[0]))}</div>` : c.isi.map(htmlBagian).join('')}</td>`).join('')}${ax ? r.aksi ? `<td class="aksi"><button class="btn k" data-a="tpTambah" data-x="${r.aksi}" aria-label="Tambah TP di bawah baris ini" title="Tambah TP di bawah">+</button> <button class="btn k h" data-a="tpHapus" data-x="${r.aksi}" aria-label="Hapus TP" title="Hapus TP">×</button></td>` : '<td></td>' : ''}</tr>`).join('')}</tbody></table>`;
-  }).join('')}</div>`;
+    return `<table class="d ${b.kecil ? 'kecil' : ''}" style="${b.font ? `font-family:'${b.font}',Arial,sans-serif;` : ''}table-layout:fixed;min-width:${b.sempit ? 0 : b.kecil ? 1180 : tot > 12000 ? 900 : 560}px"><colgroup>${b.w.map(w => `<col style="width:${(w / tot * 100).toFixed(3)}%">`).join('')}${ax ? '<col style="width:84px">' : ''}</colgroup><tbody>${b.rows.map((r, i) => `<tr${b.tinggi && i > 1 ? ` style="height:${b.tinggi * 1.35}px"` : ''}>${r.map(c => `<td${c.span ? ` colspan="${c.span}"` : ''}${c.rs ? ` rowspan="${c.rs}"` : ''} style="${c.f ? `background:#${c.f};` : ''}${c.c ? `color:#${c.c};` : ''}${c.al === 'c' ? 'text-align:center;' : ''}${c.vm ? 'vertical-align:middle;' : ''}${c.m === 0 ? 'padding:2px 0;' : ''}">${c.vt ? `<div class="vt"${c.isi[0].b ? ' style="font-weight:700"' : ''}>${esc(teks(c.isi[0]))}</div>` : c.isi.map(htmlBagian).join('')}</td>`).join('')}${ax ? r.aksi ? `<td class="aksi"><button class="btn k" data-a="tpTambah" data-x="${r.aksi}" aria-label="Tambah TP di bawah baris ini" title="Tambah TP di bawah">+</button> <button class="btn k h" data-a="tpHapus" data-x="${r.aksi}" aria-label="Hapus TP" title="Hapus TP">×</button></td>` : '<td></td>' : ''}</tr>`).join('')}</tbody></table>`;
+  }).join('')}${tutup()}</div>`;
 }
 
 // ---------- MODEL -> WORD ----------
@@ -709,12 +742,13 @@ async function buatWord(m) {
   const bagian = (x, o = {}) => {
     const f = { ...(o.font && { font: o.font }), size: o.uk || um, bold: !!x.b, italics: !!x.i, color: o.c }, al = o.al === 'c' ? AL.CENTER : AL.LEFT, sp = { before: 0, after: o.sesudah ?? 40 };
     if (x.layar) return [];
-    if (x.l) { const n = ++ins; return strs(x.v).map(t => new D.Paragraph({ children: run(t, f), alignment: AL.LEFT, spacing: sp, numbering: { reference: x.l, level: 0, instance: n } })); }
+    if (x.l) { const n = ++ins; return strs(x.v).map((t, i, l) => new D.Paragraph({ keepNext: !!o.kn && i < l.length - 1, spacing: { ...sp, after: o.sesudah === 10 && i === l.length - 1 ? 100 : sp.after }, children: run(t, f), alignment: AL.LEFT, numbering: { reference: x.l, level: 0, instance: n } })); }
     const ps = (str(x.v) + (x.akhir || '')).split(/\n+/);
     return ps.map((t, i) => new D.Paragraph({ children: [...(x.lab && !i ? run(x.lab + ' ', { ...f, bold: true, italics: false }) : []), ...run(t, f)], alignment: al, spacing: sp, keepNext: !!o.kn, ...(o.ind && { indent: { left: o.ind * 300 } }) }));
   };
-  const isi = [];
+  let isi = [], H = m.hal, sek = {}; const seksi = [], lebarIsi = () => sek.kolom > 1 ? Math.floor((H.w - H.m * 2 - 400) / 2) : H.w - H.m * 2, simpanSeksi = () => { if (isi.length) seksi.push({ hal: H, ...sek, isi }); isi = []; };
   for (const b of m.blok) {
+    if (b.t === 'seksi') { simpanSeksi(); H = b.hal || H; sek = { kolom: b.kolom, sambung: b.sambung }; continue; }
     const P = (v, o, po) => new D.Paragraph({ children: run(v, { size: um, ...o }), ...po });
     if (b.t === 'jd') isi.push(P(b.v, { bold: true, size: 28 }, { alignment: AL.CENTER, spacing: { after: 60 } }));
     if (b.t === 'sb') isi.push(P(b.v, { bold: true, size: 22 }, { alignment: AL.CENTER, spacing: { after: b.rapat ? 100 : 200 } }));
@@ -723,15 +757,15 @@ async function buatWord(m) {
     if (b.t === 'bar') isi.push(P(b.v, { bold: true, color: 'FFFFFF' }, { keepNext: true, spacing: { before: 200, after: 100 }, shading: { type: D.ShadingType.CLEAR, fill: W.navy, color: 'auto' } }));
     if (b.t === 'id') { b.rows.forEach((r, i) => isi.push(new D.Paragraph({ tabStops: [{ type: D.TabStopType.LEFT, position: 2500 }, { type: D.TabStopType.LEFT, position: 2700 }], indent: { left: 2700, hanging: 2700 }, spacing: { after: i === b.rows.length - 1 ? (b.rapat ? 90 : 200) : b.rapat ? 0 : 20 }, children: [...run(r[0], { size: um, bold: !b.biasa }), ...run('\t:\t' + r[1], { size: um })] }))); }
     if (b.t === 'p') isi.push(...bagian(b.x, { sesudah: b.rapat ? 10 : 80, al: b.al, kn: b.kn, ind: b.ind }));
-    if (b.t === 'titik') for (let i = 0; i < b.n; i++) isi.push(new D.Paragraph({ tabStops: [{ type: D.TabStopType.RIGHT, position: m.hal.w - m.hal.m * 2, leader: 'dot' }], spacing: { before: 120, after: i === b.n - 1 ? 160 : 0 }, children: run('\t', { size: um }) }));
+    if (b.t === 'titik') for (let i = 0; i < b.n; i++) isi.push(new D.Paragraph({ tabStops: [{ type: D.TabStopType.RIGHT, position: lebarIsi(), leader: 'dot' }], spacing: { before: 120, after: i === b.n - 1 ? 160 : 0 }, children: run('\t', { size: um }) }));
     if (b.t === 'hal') isi.push(new D.Paragraph({ children: [new D.PageBreak()], spacing: { after: 0 } }));
     if (b.t === 'leg') isi.push(new D.Paragraph({ spacing: { before: 100, after: 100 }, children: b.v.flatMap(([f, t]) => [new D.TextRun({ text: '\u00A0\u00A0\u00A0\u00A0\u00A0', font: F, size: 16, shading: { type: D.ShadingType.CLEAR, fill: f, color: 'auto' } }), new D.TextRun({ text: `  ${t}      `, font: F, size: 16 })]) }));
     if (b.t === 'ttd' && b.rata) {
-      const tot = m.hal.w - m.hal.m * 2, w = [Math.floor(tot * (b.bagi || .72)), Math.floor(tot * (1 - (b.bagi || .72)))], k = (a, i) => new D.TableCell({ width: { size: w[i], type: D.WidthType.DXA }, borders: semua(nihil), children: [...a.slice(0, 3), '', '', '', a[3], 'NIP. ' + (a[4] || '-')].map((t, q) => new D.Paragraph({ keepNext: q < 7, indent: { left: i || b.bagi ? 0 : 2300 }, spacing: { after: 0 }, children: [new D.TextRun({ text: t, font: F, size: um, bold: q === 6, underline: q === 6 ? {} : undefined })] })) });
+      const tot = lebarIsi(), w = [Math.floor(tot * (b.bagi || .72)), Math.floor(tot * (1 - (b.bagi || .72)))], k = (a, i) => new D.TableCell({ width: { size: w[i], type: D.WidthType.DXA }, borders: semua(nihil), children: [...a.slice(0, 3), '', '', '', a[3], 'NIP. ' + (a[4] || '-')].map((t, q) => new D.Paragraph({ keepNext: q < 7, indent: { left: i || b.bagi ? 0 : 2300 }, spacing: { after: 0 }, children: [new D.TextRun({ text: t, font: F, size: um, bold: q === 6, underline: q === 6 ? {} : undefined })] })) });
       isi.push(new D.Table({ width: { size: w[0] + w[1], type: D.WidthType.DXA }, columnWidths: w, borders: { ...semua(nihil), insideHorizontal: nihil, insideVertical: nihil }, rows: [new D.TableRow({ cantSplit: true, children: [k(b.kiri, 0), k(b.kanan, 1)] })] }));
     } else if (b.t === 'ttd') {
-      const w = Math.floor((m.hal.w - m.hal.m * 2) / 2), k = a => new D.TableCell({ width: { size: w, type: D.WidthType.DXA }, borders: semua(nihil), children: [a[0], a[1], '', '', '', a[2], 'NIP. ' + (a[3] || '-')].map((t, i) => new D.Paragraph({ alignment: AL.CENTER, keepNext: i < 6, spacing: { after: 0 }, children: [new D.TextRun({ text: t, font: F, size: um, bold: i === 5, underline: i === 5 ? {} : undefined })] })) });
-      isi.push(new D.Paragraph({ children: [], spacing: { before: 120, after: 0 } }), new D.Table({ width: { size: w * 2, type: D.WidthType.DXA }, columnWidths: [w, w], borders: { ...semua(nihil), insideHorizontal: nihil, insideVertical: nihil }, rows: [new D.TableRow({ cantSplit: true, children: [k(b.kiri), k(b.kanan)] })] }));
+      const w = Math.floor(lebarIsi() / 2), k = a => new D.TableCell({ width: { size: w, type: D.WidthType.DXA }, borders: semua(nihil), children: [a[0], a[1], '', '', '', a[2], 'NIP. ' + (a[3] || '-')].map((t, i) => new D.Paragraph({ alignment: AL.CENTER, keepNext: i < 6, spacing: { after: 0 }, children: [new D.TextRun({ text: t, font: F, size: um, bold: i === 5, underline: i === 5 ? {} : undefined })] })) });
+      isi.push(new D.Paragraph({ keepNext: !!b.kn, children: [], spacing: { before: 120, after: 0 } }), new D.Table({ width: { size: w * 2, type: D.WidthType.DXA }, columnWidths: [w, w], borders: { ...semua(nihil), insideHorizontal: nihil, insideVertical: nihil }, rows: [new D.TableRow({ cantSplit: true, children: [k(b.kiri), k(b.kanan)] })] }));
     }
     if (b.t === 'tabel') {
       const uk = Math.round((b.uk || m.uk) * 2), tot = b.w.reduce((a, c) => a + c), panjang = b.belah || (b.rows.length < 60 && b.w.length === 2); const isiKol = b.w.map(() => 0);
@@ -740,18 +774,18 @@ async function buatWord(m) {
         return new D.TableRow({ tableHeader: i < (b.kepala || 0), cantSplit: !panjang, height: b.tinggi && i > 1 ? { value: Math.round(b.tinggiWord * 20), rule: D.HeightRule.ATLEAST } : vt ? { value: Math.max(620, teks(vt.isi[0]).length * 115), rule: D.HeightRule.ATLEAST } : undefined, children: r.map(c => {
           while (terisi[kol]) kol++; const w = b.w.slice(kol, kol + (c.span || 1)).reduce((a, z) => a + z, 0); if (c.rs) for (let q = 0; q < (c.span || 1); q++) isiKol[kol + q] = c.rs - 1; kol += c.span || 1;
           const mr = c.m === 0 ? { top: 20, bottom: 20, left: 0, right: 0 } : b.kecil ? { top: 30, bottom: 30, left: 50, right: 50 } : b.padat ? { top: 35, bottom: 35, left: 90, right: 90 } : { top: 60, bottom: 60, left: 100, right: 100 };
-          const anak = c.isi.flatMap(x => bagian(x, { font: b.font, uk: c.vt ? c.rs ? Math.floor(b.hurufTegak * 2) : 13 : uk, c: c.c, al: c.al, sesudah: b.kecil || b.padat ? 0 : 40 }));
+          const anak = c.isi.flatMap(x => bagian(x, { font: b.font, uk: c.vt ? c.rs ? Math.floor(b.hurufTegak * 2) : 13 : uk, c: c.c, al: c.al, kn: b.kn, sesudah: b.kecil || b.padat ? 0 : 40 }));
           return new D.TableCell({ width: { size: w, type: D.WidthType.DXA }, columnSpan: c.span, rowSpan: c.rs, borders: semua(garis(m.garis)), margins: mr, verticalAlign: c.vm ? D.VerticalAlign.CENTER : undefined, textDirection: c.vt ? D.TextDirection.BOTTOM_TO_TOP_LEFT_TO_RIGHT : undefined, shading: c.f ? { type: D.ShadingType.CLEAR, fill: c.f, color: 'auto' } : undefined, children: anak });
         }) });
       }) }));
-      isi.push(new D.Paragraph({ children: [], spacing: { after: 60, line: 120 } }));
+      isi.push(new D.Paragraph({ keepNext: !!b.kn, children: [], spacing: { after: 60, line: 120 } }));
     }
   }
   const lv = (reference, format, text) => ({ reference, levels: [{ level: 0, format, text, alignment: AL.LEFT, style: { paragraph: { indent: { left: 340, hanging: 340 } }, run: { font: F } } }] });
-  const lanskap = m.hal.w > m.hal.h;
+  simpanSeksi();
   const kepalaHal = m.bingkai && new D.Header({ children: [new D.Paragraph({ spacing: { before: 0, after: 0, line: 20, lineRule: D.LineRuleType.EXACT }, children: [new D.ImageRun({ type: 'png', data: m.bingkai, transformation: { width: m.hal.w / 15, height: m.hal.h / 15 }, floating: { horizontalPosition: { relative: D.HorizontalPositionRelativeFrom.PAGE, offset: 0 }, verticalPosition: { relative: D.VerticalPositionRelativeFrom.PAGE, offset: 0 }, behindDocument: true, allowOverlap: true }, altText: { name: 'bingkai', title: 'Bingkai halaman', description: 'Bingkai hiasan halaman' } })] })] });
   const doc = new D.Document({ title: m.nama, creator: aktif()?.penyusun || 'Perangkat Ajar', styles: { default: { document: { run: { font: F, size: um } } } }, numbering: { config: [lv('n', D.LevelFormat.DECIMAL, '%1.'), lv('a', D.LevelFormat.UPPER_LETTER, '%1.'), lv('b', D.LevelFormat.BULLET, '•')] },
-    sections: [{ properties: { page: { size: lanskap ? { width: m.hal.h, height: m.hal.w, orientation: D.PageOrientation.LANDSCAPE } : { width: m.hal.w, height: m.hal.h }, margin: { top: m.hal.m, bottom: m.hal.m, left: m.hal.m, right: m.hal.m, ...(kepalaHal && { header: 200, footer: 200 }) } } }, ...(kepalaHal && { headers: { default: kepalaHal } }), children: isi }] });
+    sections: seksi.map(({ hal, kolom, sambung, isi }) => ({ properties: { ...(sambung && { type: D.SectionType.CONTINUOUS }), ...(kolom > 1 && { column: { count: kolom, space: 400, equalWidth: true, separate: true } }), page: { size: hal.w > hal.h ? { width: hal.h, height: hal.w, orientation: D.PageOrientation.LANDSCAPE } : { width: hal.w, height: hal.h }, margin: { top: hal.m, bottom: hal.m, left: hal.m, right: hal.m, ...(kepalaHal && { header: 200, footer: 200 }) } } }, ...(kepalaHal && { headers: { default: kepalaHal } }), children: isi })) });
   return D.Packer.toBlob(doc);
 }
 let excelSiap;
@@ -1593,6 +1627,99 @@ function catatJurnal(d) {
 }
 const y0 = t => str(t).split('\n')[0];
 
+// ---------- SOAL DAN KISI-KISI ----------
+// Aplikasi membagi tujuan, level kognitif, tingkat kesulitan, dan huruf kunci ke tiap nomor lebih dulu. AI menulis soalnya per paket kecil,
+// sehingga semua tujuan pasti teruji, kunci tersebar rata, dan pekerjaan yang terhenti bisa dilanjutkan.
+const JENIS_SOAL = { harian: ['Asesmen sumatif harian', 'ASESMEN SUMATIF HARIAN', 60], asts: ['Asesmen sumatif tengah semester', 'ASESMEN SUMATIF TENGAH SEMESTER (ASTS)', 90], asas: ['Asesmen sumatif akhir semester', 'ASESMEN SUMATIF AKHIR SEMESTER (ASAS)', 90], asat: ['Asesmen sumatif akhir tahun', 'ASESMEN SUMATIF AKHIR TAHUN (ASAT)', 120], us: ['Ujian Sekolah', 'UJIAN SEKOLAH', 120] };
+const BENTUK = {
+  pg: { nama: 'Pilihan Ganda', n: 25, skor: 1, petunjuk: 'Pilihlah satu jawaban yang paling tepat!', nilai: 'Jawaban benar mendapat skor penuh, salah atau kosong 0.' },
+  pgk: { nama: 'Pilihan Ganda Kompleks', n: 5, skor: 2, petunjuk: 'Pilihlah semua jawaban yang benar! Jawaban benar lebih dari satu.', nilai: 'Skor penuh bila semua pilihan benar. Setengah skor bila hanya sebagian dan tidak ada pilihan yang salah.' },
+  jodoh: { nama: 'Menjodohkan', n: 8, skor: 1, petunjuk: 'Jodohkan pernyataan dengan jawaban yang tepat! Tulis huruf jawabannya. Ada jawaban yang tidak terpakai.', nilai: 'Pasangan benar mendapat skor penuh, salah atau kosong 0.' },
+  isian: { nama: 'Isian Singkat', n: 5, skor: 2, petunjuk: 'Isilah dengan jawaban yang singkat dan tepat!', nilai: 'Skor penuh bila jawaban benar atau bermakna sama. Setengah skor bila benar sebagian.' },
+  uraian: { nama: 'Uraian', n: 2, skor: 5, petunjuk: 'Jawablah dengan lengkap dan jelas!', nilai: 'Skor diberikan per bagian jawaban sesuai pedoman pada tabel kunci.' }
+}, JB = Object.keys(BENTUK), LEVEL = { C1: 'mengingat', C2: 'memahami', C3: 'menerapkan', C4: 'menganalisis', C5: 'mengevaluasi', C6: 'mencipta' };
+const semSoal = f => f.jenis === 'harian' ? ` semester ${SEM[f.sem]}` : f.jenis === 'asts' || f.jenis === 'asas' ? ` ${SEM[f.sem]}` : '';
+const kelasAkhir = p => ({ 6: [4, 5, 6], 9: [7, 8, 9], 12: [10, 11, 12] })[p.kelas], judulSoal = f => `${JENIS_SOAL[f.jenis][0]}${semSoal(f)}${f.jenis === 'harian' && f.topik ? `: ${f.topik}` : ''}`, drafSoal = p => toko.get('draf_soal_' + p.id);
+const kocok = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// Membagi butir (tujuan atau materi) ke setiap nomor
+function rencanaSoal(p, f, butir) {
+  const grup = [...new Set(butir.map(b => b.g))], isi = Object.fromEntries(grup.map(g => [g, butir.map((b, i) => i).filter(i => butir[i].g === g)])), ptr = {}, out = []; let no = 0, jml = 0, g1 = 0;
+  const ambil = (g, k) => Array.from({ length: k }, () => { const l = isi[g], i = ptr[g] || 0; ptr[g] = i + 1; return l[i % l.length]; });
+  const us = f.jenis === 'us', pola = { biasa: [['C1', 'mudah'], ['C3', 'sedang'], ['C2', 'mudah'], ['C4', 'sulit'], ['C3', 'sedang'], ['C2', 'sedang'], ['C5', 'sulit'], ['C2', 'mudah'], ['C3', 'sedang'], ['C4', 'sulit']], tinggi: [['C3', 'sedang'], ['C4', 'sulit'], ['C3', 'sedang'], ['C5', 'sulit'], ['C4', 'sedang'], ['C6', 'sulit']], us: [['C3', 'sedang'], ['C4', 'sedang'], ['C2', 'mudah'], ['C3', 'sedang'], ['C5', 'sulit'], ['C4', 'sulit'], ['C3', 'mudah'], ['C4', 'sedang'], ['C1', 'mudah'], ['C5', 'sulit'], ['C3', 'sedang'], ['C6', 'sulit']] };
+  for (const b of JB) {
+    const n = f.n[b]; if (!n) continue; jml += n; let l;
+    if (us) l = f.us.filter(u => u.n).flatMap(u => ambil(u.kelas, u.n).sort((a, z) => a - z));
+    else if (f.jenis === 'asat') { const k = Math.round(jml * .3) - g1; g1 += k; l = [...ambil(1, k).sort((a, z) => a - z), ...ambil(2, n - k).sort((a, z) => a - z)]; }
+    else l = ambil(grup[0], n).sort((a, z) => a - z);
+    const huruf = b === 'pg' ? Array.from({ length: Math.ceil(n / f.opsi) }, () => kocok(HURUF_OPSI.slice(0, f.opsi))).flat() : [], q = us ? pola.us : b === 'isian' || b === 'uraian' ? pola.tinggi : pola.biasa;
+    l.forEach((i, k) => { let [level, tingkat] = q[k % q.length]; if (p.kelas <= 2 && level > 'C4') level = 'C4'; out.push({ no: ++no, b, i, level, tingkat, ...(huruf[k] && { kunci: huruf[k] }) }); });
+  }
+  return out;
+}
+const HURUF_OPSI = ['A', 'B', 'C', 'D', 'E'], hurufKe = i => String.fromCharCode(65 + i);
+const paketSoal = (r, jadi) => JB.flatMap(b => { const l = r.filter(x => x.b === b), u = b === 'jodoh' ? 15 : b === 'uraian' ? 5 : b === 'pgk' ? 6 : 9; return Array.from({ length: Math.ceil(l.length / u) }, (_, i) => l.slice(i * u, i * u + u)); }).filter(l => l.some(x => !jadi[x.no]));
+function promptSoal(p, f, butir, l, jadi) {
+  const b = l[0].b, us = f.jenis === 'us', B = BENTUK[b], dariMateri = butir[0].tujuan === '', nama = JENIS_SOAL[f.jenis][0].toLowerCase(), bentukJSON = { pg: '"opsi":["",""],"kunci":"C","pembahasan":""', pgk: '"opsi":["",""],"kunci":["A","D"],"pembahasan":""', jodoh: '"jawaban":"","pembahasan":""', isian: '"jawaban":"","pembahasan":""', uraian: '"jawaban":"","pedoman":[""]' }[b], sudah = Object.values(jadi).map(x => `- ${x.soal.slice(0, 90)}`);
+  const stim = b === 'jodoh' ? '' : `- Sertakan soal yang memiliki stimulus: ${l.length > 4 ? 'minimal 2 soal berstimulus bacaan singkat, minimal 1 soal berbasis gambar (diagram, grafik, peta, atau ilustrasi), dan bila cocok 1 soal berstimulus tabel' : 'minimal 1 soal berstimulus bacaan singkat, gambar, atau tabel'}. "bacaan" berisi teks bacaan yang sesuai dengan pertanyaan. "gambar" berisi deskripsi detail gambar yang harus disiapkan oleh guru; pertanyaannya tetap harus bisa dipahami dari deskripsi itu. "tabel" berisi {"kepala":["",""],"baris":[["",""]]}. Soal tanpa stimulus: "bacaan" dan "gambar" kosong, "tabel" null.\n`;
+  return `Anda adalah Guru mata pelajaran ${p.mapel} kelas ${romawi(p.kelas)} fase ${p.fase} yang sedang menyusun ${us ? 'Ujian Sekolah' : 'soal asesmen'}. Buatkan ${l.length} soal ${B.nama.toLowerCase()} beserta kisi-kisinya untuk ${nama}${semSoal(f)} tahun pelajaran ${p.tahun}.
+${us ? 'Ujian Sekolah digunakan untuk mengukur ketercapaian kompetensi peserta didik secara komprehensif pada akhir jenjang pendidikan, sehingga soal harus mengukur pemahaman konsep, penerapan konsep, penalaran, analisis, dan pemecahan masalah kontekstual dalam kehidupan nyata.' : 'Asesmen sumatif digunakan untuk mengukur ketercapaian kompetensi peserta didik secara menyeluruh pada akhir periode pembelajaran.'}
+
+Rencana tiap nomor (wajib diikuti):
+${l.map(x => { const u = butir[x.i]; return `${x.no}. ${u.kelas ? `[Kelas ${romawi(u.kelas)}] ` : ''}${u.tujuan ? `Tujuan: ${u.tujuan} ` : ''}${u.materi ? `Materi: ${u.materi}. ` : ''}Level ${x.level} (${LEVEL[x.level]}), tingkat ${x.tingkat}.${x.kunci ? ` Kunci: ${x.kunci}.` : ''}`; }).join('\n')}
+${sudah.length ? `\nSoal yang sudah dibuat, jangan diulang:\n${sudah.join('\n')}\n` : ''}
+Ketentuan:
+- ${dariMateri ? '"tujuan": rumuskan tujuan pembelajaran yang sesuai materi nomor itu, diawali "Murid dapat". ' : ''}"materi": ruang lingkup materi yang diuji, singkat. "indikator": indikator soal yang operasional, misalnya "Disajikan ..., murid dapat ...".
+${{ pg: `- "opsi": tepat ${f.opsi} pilihan jawaban tanpa huruf, homogen, panjangnya setara, dan hanya satu yang benar. Letakkan jawaban benar pada huruf kunci di rencana. Pengecoh harus masuk akal. Jangan memakai "semua benar" atau "tidak ada yang benar".`, pgk: `- "opsi": tepat ${f.opsi} pilihan jawaban tanpa huruf, dengan 2 atau 3 jawaban benar. "kunci" berisi semua huruf yang benar, dan letaknya bervariasi antarsoal.`, jodoh: '- "soal": pernyataan atau pertanyaan singkat. "jawaban": pasangannya, 1 sampai 6 kata. Semua jawaban berbeda dan sejenis, dan setiap pernyataan hanya punya satu pasangan yang tepat.\n- "pengecoh": 2 jawaban tambahan yang sejenis tetapi tidak cocok dengan pernyataan mana pun.', isian: '- Soal berbentuk aplikasi konsep dalam kehidupan nyata peserta didik, dengan satu jawaban singkat yang pasti (1 sampai 5 kata atau satu bilangan). Tandai tempat jawaban dengan "....".', uraian: `- Soal berbentuk aplikasi konsep dalam kehidupan nyata peserta didik. "jawaban": jawaban lengkap yang diharapkan. "pedoman": rincian penskoran per bagian jawaban, jumlahnya tepat ${f.skor.uraian}, misalnya "Menyebutkan dua contoh dengan benar (skor 2)".` }[b]}
+${stim}- ${us ? 'Sebagian besar soal kontekstual, berbasis pemahaman konsep, dan mengukur kemampuan berpikir tingkat tinggi (HOTS).' : 'Tingkat kesulitan mengikuti rencana.'} Isi soal harus benar secara keilmuan, sesuai jenjang, dan tidak menyinggung SARA.
+- Periksa ulang setiap hitungan dan kunci sebelum menjawab. ${b === 'pg' || b === 'pgk' ? '"pembahasan": alasan singkat jawaban itu benar, tanpa menyebut huruf pilihan.' : b === 'uraian' ? '' : '"pembahasan": alasan singkat, satu kalimat.'}
+- Tulis rumus dengan simbol biasa (×, ÷, ½, ², √), bukan LaTeX. Jangan menulis nomor di dalam teks soal.
+- Jumlah soal tepat ${l.length} dengan "no" sesuai rencana.
+
+Bentuk JSON:
+{"soal":[{"no":${l[0].no},${dariMateri ? '"tujuan":"",' : ''}"materi":"","indikator":"",${b === 'jodoh' ? '' : '"bacaan":"","gambar":"","tabel":null,'}"soal":"",${bentukJSON}}]${b === 'jodoh' ? ',"pengecoh":["",""]' : ''}}`;
+}
+const bersihOpsi = v => strs(v).map(o => o.replace(/^\(?[A-Ea-e][.)]\s+/, '')), hurufKunci = v => [...new Set((arr(v).length ? arr(v) : [v]).flatMap(x => str(x).toUpperCase().match(/\b[A-E]\b/g) || []))].sort();
+function olahPaket(j, p, f, butir, l) {
+  const salah = [], o = {}, b = l[0].b, per = Object.fromEntries(arr(j.soal).map(objek).map(x => [+x.no, x])); if (!Object.keys(per).length) throw new Error('Jawaban AI bukan format yang diminta: daftar soal kosong.');
+  for (const r of l) {
+    const x = per[r.no], u = butir[r.i]; if (!x || !str(x.soal).trim()) { salah.push(`Soal nomor ${r.no} belum dibuat.`); continue; }
+    const tb = objek(x.tabel), kep = arr(tb.kepala).map(str), bar = arr(tb.baris).map(z => arr(z).map(str)).filter(z => z.length), kol = Math.max(kep.length, ...bar.map(z => z.length), 0), rata = z => Array.from({ length: kol }, (_, i) => z[i] ?? '');
+    const s = { no: r.no, bentuk: b, ...(u.kelas && { kelas: u.kelas }), tujuan: u.tujuan || str(x.tujuan).trim() || '-', materi: str(x.materi).trim() || u.materi || '-', level: r.level, tingkat: r.tingkat, indikator: str(x.indikator).trim() || '-', bacaan: str(x.bacaan).trim(), gambar: str(x.gambar).trim().replace(/^\[?\s*gambar\s*:\s*["“]?/i, '').replace(/["”]?\s*\]$/, ''), tabel: kol > 1 && bar.length ? { kepala: rata(kep), baris: bar.map(rata) } : null, soal: buangNomor(str(x.soal)).trim(), opsi: [], kunci: '', pembahasan: str(x.pembahasan).trim(), skor: f.skor[b] };
+    if (b === 'pg' || b === 'pgk') {
+      s.opsi = bersihOpsi(x.opsi); let k = hurufKunci(x.kunci).filter(h => h.charCodeAt(0) - 65 < s.opsi.length);
+      if (s.opsi.length !== f.opsi) salah.push(`Soal nomor ${r.no} harus punya ${f.opsi} pilihan jawaban.`); if (new Set(s.opsi.map(z => z.toLowerCase())).size !== s.opsi.length) salah.push(`Pilihan jawaban nomor ${r.no} ada yang sama.`);
+      if (b === 'pg') { if (k.length !== 1) { salah.push(`Soal nomor ${r.no} harus punya tepat satu kunci.`); k = k.slice(0, 1); } const a = k[0]?.charCodeAt(0) - 65, z = r.kunci.charCodeAt(0) - 65; if (k[0] && a !== z && z < s.opsi.length) { [s.opsi[a], s.opsi[z]] = [s.opsi[z], s.opsi[a]]; k = [r.kunci]; } }
+      else if (k.length < 2 || k.length >= s.opsi.length) salah.push(`Soal nomor ${r.no} harus punya 2 atau 3 jawaban benar.`);
+      s.kunci = k.join(', ');
+    } else { s.kunci = str(x.jawaban).trim(); if (!s.kunci) salah.push(`Jawaban nomor ${r.no} belum ada.`); if (b === 'uraian') { s.pedoman = strs(x.pedoman).map(buangNomor); if (!s.pedoman.length) salah.push(`Pedoman penskoran nomor ${r.no} belum ada.`); } }
+    o[r.no] = s;
+  }
+  if (b === 'jodoh') { const k = Object.values(o).map(x => x.kunci.toLowerCase()); if (new Set(k).size !== k.length) salah.push('Jawaban menjodohkan tidak boleh ada yang sama.'); }
+  return { isi: { o, pengecoh: strs(j.pengecoh).slice(0, 3) }, salah };
+}
+async function buatSoal(p, f, butir, manual, draf) {
+  draf ||= { f, butir, rencana: rencanaSoal(p, f, butir), jadi: {}, pengecoh: [] }; const kunci = 'draf_soal_' + p.id, semua = paketSoal(draf.rencana, {}).length, simpan = () => toko.set(kunci, draf); simpan();
+  for (const l of paketSoal(draf.rencana, draf.jadi)) {
+    const ke = semua - paketSoal(draf.rencana, draf.jadi).length + 1, h = await mintaAI(`Menyusun soal nomor ${l[0].no}–${l.at(-1).no} (${ke} dari ${semua})`, promptSoal(p, f, butir, l, draf.jadi), j => olahPaket(j, p, f, butir, l), manual);
+    const kurang = l.filter(x => !h.o[x.no] || !h.o[x.no].kunci).map(x => x.no); if (kurang.length) throw new Error(`AI belum membuat soal nomor ${kurang.join(', ')} dengan lengkap.`);
+    Object.assign(draf.jadi, h.o); if (l[0].b === 'jodoh') draf.pengecoh.push(...h.pengecoh); simpan();
+  }
+  const soal = draf.rencana.map(r => draf.jadi[r.no]), jd = soal.filter(x => x.bentuk === 'jodoh'), pasangan = kocok([...new Set([...jd.map(x => x.kunci), ...draf.pengecoh.filter(x => !jd.some(y => y.kunci.toLowerCase() === x.toLowerCase()))])]);
+  const isi = { form: f, pasangan, soal: soal.map(x => x.bentuk === 'jodoh' ? { ...x, kunci: hurufKe(pasangan.indexOf(x.kunci)) } : x) }, d = await simpanDok('soal', ['asat', 'us'].includes(f.jenis) ? 0 : f.sem, isi, judulSoal(f).slice(0, 200)); toko.set(kunci, null); return d;
+}
+// Pilihan awal formulir
+function formSoal(p) {
+  const tp = daftarTP(p); if (S.soalForm?.untuk === p.id) return S.soalForm; const jenis = 'asas', f = { untuk: p.id, jenis, sem: S.sem, sumber: tp.length ? 'tp' : 'materi', opsi: 5, waktu: JENIS_SOAL[jenis][2], n: {}, skor: {}, materi: '', topik: '', us: {} };
+  for (const b of JB) { f.n[b] = BENTUK[b].n; f.skor[b] = BENTUK[b].skor; } f.pilih = pilihTP(p, f); return S.soalForm = f;
+}
+const pilihTP = (p, f) => { const tp = daftarTP(p), bab = [...new Set(tp.filter(t => t.sem === f.sem).map(t => t.bab.no))], ambil = f.jenis === 'harian' ? bab.slice(0, 1) : f.jenis === 'asts' ? bab.slice(0, Math.ceil(bab.length / 2)) : bab; return tp.filter(t => f.jenis === 'asat' || ambil.includes(t.bab.no)).map(t => t.kode); };
+function bacaFormSoal() {
+  const e = $('#fSoal'), f = S.soalForm; if (!e) return f; const v = k => e.elements[k]?.value;
+  for (const b of JB) if (e.elements['n_' + b]) { f.n[b] = Math.max(0, Math.round(+v('n_' + b) || 0)); f.skor[b] = Math.max(1, Math.round(+v('s_' + b) || 1)); }
+  if (v('opsi')) f.opsi = +v('opsi'); if (v('waktu')) f.waktu = +v('waktu'); if (e.elements.materi) f.materi = v('materi'); if (e.elements.topik) f.topik = v('topik').trim();
+  if (f.jenis !== 'us' && f.sumber === 'tp') f.pilih = $$('[name=tp]:checked', e).map(x => x.value);
+  for (const x of $$('[data-us]', e)) f.us[x.dataset.us] = { n: Math.max(0, Math.round(+$('input', x).value || 0)), teks: $('textarea', x).value }; return f;
+}
 // ---------- LAPISAN UI ----------
 let toastT;
 function toast(t, g) { $('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast' + (g ? ' g' : ''); e.setAttribute('role', g ? 'alert' : 'status'); e.textContent = t; root.appendChild(e); clearTimeout(toastT); toastT = setTimeout(() => e.remove(), g ? 7000 : 3200); }
@@ -1614,8 +1741,8 @@ const dialogManual = (judul, prompt, rapikan, lampiran) => new Promise((ok, no) 
 });
 
 const I = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-const IK = { jurnal: I('<path d="M6 3h11a2 2 0 012 2v16H6a2 2 0 01-2-2V5a2 2 0 012-2z"/><path d="M8 3v18M11 8h5M11 12h5M11 16h3"/>'), dasbor: I('<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>'), data: I('<path d="M5 4h11l3 3v13H5z"/><path d="M9 9h6M9 13h6M9 17h3"/>'), atp: I('<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H15a3 3 0 010 6H9a3 3 0 000 6h6.5"/>'), kktp: I('<path d="M4 6l2 2 3-4M4 16l2 2 3-4M13 6h7M13 16h7"/>'), prota: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>'), prosem: I('<path d="M4 6h5M9 12h5M14 18h6M4 3v18M20 3v18"/>'), rpp: I('<path d="M12 6c-2-2-5-2-8-1.500v14c3-.5 6-.5 8 1.500 2-2 5-2 8-1.500v-14C17 4 14 4 12 6zM12 6v14"/>'), slide: I('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8M10 8l4 2-4 2z"/>'), atur: I('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100"/>'), guru: I('<circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-3.500 2.700-6 6-6s6 2.500 6 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2 .8 3 2.800 3 5.500"/>'), sekolah: I('<path d="M4 20V9l8-5 8 5v11zM4 20h16M10 20v-5h4v5M9 11h.01M15 11h.01"/>'), kalender: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/>'), lain: I('<path d="M4 7h16M4 12h16M4 17h16"/>'), keluar: I('<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>') };
-const WARNA_IK = { jurnal: '#5FB37F', dasbor: '#9A80DC', data: '#6E9BE0', atp: '#EC7F95', kktp: '#5FB37F', rpe: '#6E9BE0', cover: '#EF9A4E', prota: '#EF9A4E', prosem: '#DDA92E', rpp: '#6E9BE0', slide: '#EC7F95', kaldik: '#EC7F95', kalender: '#EC7F95', cp: '#5FB37F', atur: '#9A80DC', guru: '#EF9A4E', sekolah: '#6E9BE0', keluar: '#A79BB5' };
+const IK = { soal: I('<path d="M6 3h9l4 4v14H6z"/><path d="M9.500 10.500a2.500 2.500 0 113.500 2.300c-.7.300-1 .8-1 1.500M12 17.500h.01"/>'), jurnal: I('<path d="M6 3h11a2 2 0 012 2v16H6a2 2 0 01-2-2V5a2 2 0 012-2z"/><path d="M8 3v18M11 8h5M11 12h5M11 16h3"/>'), dasbor: I('<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>'), data: I('<path d="M5 4h11l3 3v13H5z"/><path d="M9 9h6M9 13h6M9 17h3"/>'), atp: I('<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H15a3 3 0 010 6H9a3 3 0 000 6h6.5"/>'), kktp: I('<path d="M4 6l2 2 3-4M4 16l2 2 3-4M13 6h7M13 16h7"/>'), prota: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>'), prosem: I('<path d="M4 6h5M9 12h5M14 18h6M4 3v18M20 3v18"/>'), rpp: I('<path d="M12 6c-2-2-5-2-8-1.500v14c3-.5 6-.5 8 1.500 2-2 5-2 8-1.500v-14C17 4 14 4 12 6zM12 6v14"/>'), slide: I('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8M10 8l4 2-4 2z"/>'), atur: I('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100"/>'), guru: I('<circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-3.500 2.700-6 6-6s6 2.500 6 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2 .8 3 2.800 3 5.500"/>'), sekolah: I('<path d="M4 20V9l8-5 8 5v11zM4 20h16M10 20v-5h4v5M9 11h.01M15 11h.01"/>'), kalender: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/>'), lain: I('<path d="M4 7h16M4 12h16M4 17h16"/>'), keluar: I('<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>') };
+const WARNA_IK = { soal: '#EF9A4E', jurnal: '#5FB37F', dasbor: '#9A80DC', data: '#6E9BE0', atp: '#EC7F95', kktp: '#5FB37F', rpe: '#6E9BE0', cover: '#EF9A4E', prota: '#EF9A4E', prosem: '#DDA92E', rpp: '#6E9BE0', slide: '#EC7F95', kaldik: '#EC7F95', kalender: '#EC7F95', cp: '#5FB37F', atur: '#9A80DC', guru: '#EF9A4E', sekolah: '#6E9BE0', keluar: '#A79BB5' };
 const ik = (k, c) => `<span class="ik" style="--c:${c || WARNA_IK[k]}">${IK[k]}</span>`;
 // Ilustrasi asli aplikasi: Si Buku (maskot) dan tanaman pot. "u" membuat id gradien unik.
 const maskot = u => `<svg class="gbr" viewBox="0 0 160 160" aria-hidden="true"><defs><linearGradient id="a${u}" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#C3AEF2"/><stop offset="1" stop-color="#8A6CD6"/></linearGradient><linearGradient id="b${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE29A"/><stop offset="1" stop-color="#F3B94A"/></linearGradient><radialGradient id="c${u}" cx=".35" cy=".25" r=".9"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#F6E6DA"/></radialGradient></defs>
@@ -1625,7 +1752,7 @@ const maskot = u => `<svg class="gbr" viewBox="0 0 160 160" aria-hidden="true"><
 <rect x="42" y="32" width="84" height="100" rx="20" fill="url(#c${u})"/><path d="M118 46v72M112 44v76" stroke="#E6D3C6" stroke-width="2.500" fill="none"/><rect x="34" y="28" width="78" height="104" rx="20" fill="url(#a${u})"/><path d="M46 38c10-4 30-4 42-2" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none" opacity=".45"/><path d="M88 28h14v27l-7-6-7 6z" fill="#F58DA2"/>
 <circle cx="57" cy="80" r="6" fill="#3E3154"/><circle cx="89" cy="80" r="6" fill="#3E3154"/><circle cx="59.200" cy="77.800" r="2" fill="#fff"/><circle cx="91.200" cy="77.800" r="2" fill="#fff"/><ellipse cx="48" cy="92" rx="6.500" ry="4.500" fill="#F7A3B5" opacity=".85"/><ellipse cx="98" cy="92" rx="6.500" ry="4.500" fill="#F7A3B5" opacity=".85"/><path d="M65 91c3 8 13 8 16 0z" fill="#5B3A6E"/></svg>`;
 const tanaman = `<svg class="gbr" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 62C30 60 20 46 20 30c17 1 29 12 30 32z" fill="#7CC596"/><path d="M50 62c20-2 30-16 30-32-17 1-29 12-30 32z" fill="#5FB37F"/><path d="M50 64C40 48 41 26 50 12c9 14 10 36 0 52z" fill="#93D3A8"/><path d="M27 62h46l-5 27a7 7 0 01-7 5H39a7 7 0 01-7-5z" fill="#F5A3B0"/><rect x="23" y="57" width="54" height="13" rx="6.500" fill="#FBBFC8"/></svg>`;
-const MENU = [['dasbor', 'Dasbor'], ['data', 'Data Perangkat'], ['atp', 'CP–ATP'], ['kktp', 'KKTP'], ['rpe', 'RPE'], ['prota', 'PROTA'], ['prosem', 'PROSEM'], ['rpp', 'RPP + LKPD'], ['slide', 'Slide Presentasi'], ['cover', 'Cover'], ['jurnal', 'Jurnal Pembelajaran'], ['atur', 'Pengaturan']], MENU_ADMIN = [['guru', 'Kelola Guru'], ['sekolah', 'Data Sekolah'], ['cp', 'Data CP'], ['kalender', 'Kalender Pekan']];
+const MENU = [['dasbor', 'Dasbor'], ['data', 'Data Perangkat'], ['atp', 'CP–ATP'], ['kktp', 'KKTP'], ['rpe', 'RPE'], ['prota', 'PROTA'], ['prosem', 'PROSEM'], ['rpp', 'RPP + LKPD'], ['soal', 'Soal & Kisi-kisi'], ['slide', 'Slide Presentasi'], ['cover', 'Cover'], ['jurnal', 'Jurnal Pembelajaran'], ['atur', 'Pengaturan']], MENU_ADMIN = [['guru', 'Kelola Guru'], ['sekolah', 'Data Sekolah'], ['cp', 'Data CP'], ['kalender', 'Kalender Pekan']];
 const menuUtama = () => S.user.role === 'guru' ? MENU.flatMap(m => m[0] === 'atur' ? [['kaldik', 'Kalender Pendidikan'], m] : [m]) : MENU;
 const menuSaya = () => [...menuUtama(), ...(S.user.role === 'admin' ? MENU_ADMIN : [])];
 const tombolNav = ([k, t]) => `<button class="nav ${S.menu === k ? 'on' : ''}" ${S.menu === k ? 'aria-current="page"' : ''} data-a="menu" data-x="${k}">${ik(k)}${t}${k === 'guru' && S.tunggu.length ? `<span class="lencana">${S.tunggu.length}</span>` : ''}</button>`;
@@ -1643,7 +1770,7 @@ function gambar(jagaGulir) {
   const g = jagaGulir ? $('.isi')?.scrollTop : 0, gs = $('.sisi')?.scrollTop || 0;
   if (!S.user) return gambarLogin();
   if (S.user.role === 'guru' && S.user.kelas === null && jenjang(S.sekolah) === 'SD') return gambarPilihKelas();
-  const p = aktif(), pakai = ['atp', 'kktp', 'rpe', 'prota', 'prosem', 'rpp', 'slide', 'cover'].includes(S.menu);
+  const p = aktif(), pakai = ['atp', 'kktp', 'rpe', 'prota', 'prosem', 'rpp', 'soal', 'slide', 'cover'].includes(S.menu);
   root.innerHTML = `<nav class="sisi kaca" aria-label="Menu utama"><div class="sapa"><div class="foto">${maskot('s')}</div><b>Hai, ${esc(namaPanggil())}!</b><span class="redup">${S.user.role === 'admin' ? 'Admin Kabupaten' : esc(S.sekolah.nama || 'Perangkat Ajar') + (S.user.kelas != null ? `<br>${namaKelas(S.user)}${S.user.kelas ? `, Fase ${faseDari(S.user.kelas)}` : jenjang(S.sekolah) === 'SMP' ? ', Fase D' : ''}` : '')}</span></div>${menuUtama().map(tombolNav).join('')}${S.user.role === 'admin' ? `<div class="grup">Khusus Admin</div>${MENU_ADMIN.map(tombolNav).join('')}` : ''}<button class="nav" data-a="keluar">${ik('keluar')}Keluar</button><div style="flex:1 0 0"></div><div class="jeda">${tanaman}Jangan lupa istirahat ya</div></nav>
   <main class="isi"><div class="lebar">${IS_PREVIEW ? '<div class="pv">Mode Preview Aktif. Data hanya tersimpan sementara di browser ini.</div>' : ''}
   ${S.user.role === 'admin' && (pakai || S.menu === 'data' || S.menu === 'jurnal') ? pilihSekolah() : ''}
@@ -1975,6 +2102,21 @@ const HAL = {
     <div class="s12 baris"><button class="btn u" value="api">Buat jurnal dengan AI</button><button class="btn" value="manual">Tanpa kunci API</button></div></form>
     <section class="kaca kotak"><h2 style="margin-bottom:6px">Jurnal tersimpan</h2>${S.jurnal.length ? `<div class="gulir"><table class="tb"><tbody>${S.jurnal.map(x => { const L = x.isi.pertemuan; return `<tr><td><b>${esc(judulJ(x.isi))}</b><br><span class="redup">${esc([...new Set(L.map(y => y.mapel))].join(', '))}. ${L.length} pertemuan, ${L.filter(y => y.hasil).length} sudah dicatat</span></td><td style="text-align:right"><div class="baris" style="justify-content:flex-end"><button class="btn k u" data-a="jBuka" data-x="${x.id}">Buka</button><button class="btn k h" data-a="jHapus" data-x="${x.id}">Hapus</button></div></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="redup">Belum ada jurnal.</p>'}</section>`;
   },
+  soal(p) {
+    const list = S.docs.filter(d => d.jenis === 'soal'), d = list.find(x => x.id === S.soal), ket = 'Lembar soal, kisi-kisi, kunci jawaban, dan pedoman penskoran.';
+    if (d) { const t = S.soalTab || 'soal', gb = d.isi.soal.filter(x => x.gambar).map(x => x.no); return `<div><button class="btn k" data-a="soalTutup">← Semua soal</button></div>` + kepalaDok('Soal & Kisi-kisi', esc(d.topik), `<button class="btn h" data-a="soalHapus" data-x="${d.id}">Hapus</button><button class="btn" data-a="soalUnduh" data-x="${t}">Unduh ${{ soal: 'lembar soal', kisi: 'kisi-kisi', kunci: 'kunci' }[t]}</button><button class="btn u" data-a="soalUnduh" data-x="semua">Unduh semua</button>`) + `<div class="awas">Periksa setiap soal dan kunci sebelum dipakai, terutama hitungan dan fakta.${gb.length ? ` Siapkan gambar untuk nomor ${gb.join(', ')}, lalu ganti kotak [Gambar: …] di Word.` : ''}</div><div class="tab" role="group" aria-label="Bagian" style="align-self:start">${[['soal', 'Lembar soal'], ['kisi', 'Kisi-kisi'], ['kunci', 'Kunci jawaban']].map(([k, n]) => `<button class="${t === k ? 'on' : ''}" aria-pressed="${t === k}" data-a="soalTab" data-x="${k}">${n}</button>`).join('')}</div>` + EDIT + htmlDok(DOK.soal(p, d, t)); }
+    const f = formSoal(p), tp = daftarTP(p), dr = drafSoal(p), us = f.jenis === 'us', ka = kelasAkhir(p), tpS = tp.filter(t => f.jenis === 'asat' || t.sem === f.sem), babS = [...new Map(tpS.map(t => [t.bab.no, t.bab])).values()], perluATP = f.jenis === 'asat' && !tp.length, B = us ? ['pg'] : JB;
+    const jenis = Object.entries(JENIS_SOAL).filter(([k]) => k !== 'us' || ka).map(([k, v]) => [k, v[0]]);
+    return kepalaDok('Soal & Kisi-kisi', ket, '') + (dr ? `<section class="kaca kotak" style="background:#FFF3D6"><h2>Soal belum selesai</h2><p style="margin:6px 0 14px">${esc(judulSoal(dr.f))}: ${Object.keys(dr.jadi).length} dari ${dr.rencana.length} soal sudah jadi dan tersimpan di browser ini.</p><div class="baris"><button class="btn u" data-a="soalLanjut">Lanjutkan dengan AI</button><button class="btn" data-a="soalLanjut" data-m="1">Lanjutkan tanpa kunci API</button><button class="btn h" data-a="soalBuang">Buang</button></div></section>` : '') + `<form id="fSoal" class="kaca kotak grid"><label class="${us || f.jenis === 'asat' ? 's12' : 's6'}">Jenis asesmen<select data-c="soalJenis">${opsi(f.jenis, jenis)}</select></label>${us || f.jenis === 'asat' ? '' : `<label class="s6">Semester<select data-c="soalSem">${opsi(f.sem, [[1, 'Ganjil'], [2, 'Genap']])}</select></label>`}
+    ${us ? `<div class="s12"><h2>Tujuan atau CP yang diujikan</h2><p class="redup" style="margin-bottom:6px">Satu tujuan per baris. Isi 0 pada jumlah soal bila kelas itu tidak diujikan.</p>${ka.map((k, i) => { const u = f.us[k] ||= { n: [10, 20, 20][i], teks: k === p.kelas ? tp.map(t => t.tujuan).join('\n') : '' }, ada = k !== p.kelas && S.perangkat.some(q => q.guru_id === p.guru_id && q.mapel === p.mapel && +q.kelas === k); return `<div data-us="${k}" class="grid" style="padding:12px 0;border-top:1px solid var(--garis)"><label class="s3">Soal kelas ${romawi(k)}<input type="number" min="0" max="50" required value="${u.n}"></label><label style="grid-column:span 9" class="usT">Tujuan kelas ${romawi(k)}<textarea rows="3">${esc(u.teks)}</textarea>${ada ? `<button type="button" class="btn k" style="margin-top:8px" data-a="soalATP" data-x="${k}">Ambil dari ATP kelas ${romawi(k)}</button>` : ''}</label></div>`; }).join('')}</div>`
+    : f.jenis === 'asat' ? (perluATP ? '<p class="s12 awas">Asesmen akhir tahun diambil dari tujuan dua semester, jadi buat ATP dulu.</p>' : '<p class="s12 bantu" style="margin:0">30% soal dari tujuan semester Ganjil dan 70% dari semester Genap.</p>') : `<label class="s12">Sumber soal<select data-c="soalSumber">${opsi(f.sumber, [...(tp.length ? [['tp', 'Tujuan pembelajaran di ATP']] : []), ['materi', 'Materi yang saya ketik']])}</select>${tp.length ? '' : '<span class="bantu">ATP belum dibuat, jadi soal disusun dari materi yang Anda ketik.</span>'}</label>`}
+    ${us || perluATP ? '' : f.jenis !== 'asat' && f.sumber === 'materi' ? `<label class="s12">Materi dan submateri<textarea name="materi" rows="6" required placeholder="Satu materi per baris, tulis selengkap mungkin">${esc(f.materi)}</textarea></label>` : `<fieldset class="s12" style="border:0;padding:0;margin:0;min-width:0"><legend style="font-weight:700;font-size:13.5px;padding:0;margin-bottom:6px">Tujuan yang diujikan</legend><div style="max-height:300px;overflow:auto;border:1px solid var(--garis);border-radius:16px;padding:12px 14px;display:grid;gap:10px;background:#fff">${babS.map(b => `<label style="font-weight:800"><input type="checkbox" data-c="soalBab" data-x="${b.no}" ${tpS.filter(t => t.bab.no === b.no).every(t => f.pilih.includes(t.kode)) ? 'checked' : ''}>Bab ${b.no}: ${esc(b.judul)}${f.jenis === 'asat' ? ` (${SEM[b.sem]})` : ''}</label>${tpS.filter(t => t.bab.no === b.no).map(t => `<label style="font-weight:500;padding-left:24px"><input type="checkbox" name="tp" data-bab="${b.no}" value="${t.kode}" ${f.pilih.includes(t.kode) ? 'checked' : ''}>${t.kode} ${esc(t.tujuan)}</label>`).join('')}`).join('') || '<span class="redup">Belum ada tujuan di semester ini.</span>'}</div></fieldset>`}
+    ${f.jenis === 'harian' ? `<label class="s12">Nama asesmen (boleh dikosongkan)<input name="topik" maxlength="80" placeholder="Contoh: Bab 1 Bilangan" value="${esc(f.topik)}"></label>` : ''}
+    <div class="s12"><h2>Jumlah dan skor soal</h2><p class="redup" style="margin-bottom:6px">${us ? 'Ujian Sekolah memakai pilihan ganda. Jumlahnya mengikuti isian tiap kelas di atas.' : 'Isi 0 bila bentuk soal itu tidak dipakai.'}</p>${B.map(b => `<div class="so"><b>${BENTUK[b].nama}</b><label>Jumlah<input name="n_${b}" type="number" min="0" max="${b === 'pg' ? 50 : b === 'jodoh' ? 15 : 20}" required ${us ? 'disabled' : ''} value="${us ? ka.reduce((a, k) => a + (f.us[k]?.n || 0), 0) : f.n[b]}"></label><label>Skor per soal<input name="s_${b}" type="number" min="1" max="50" required value="${f.skor[b]}"></label></div>`).join('')}</div>
+    <label class="s6">Pilihan jawaban<select name="opsi">${opsi(f.opsi, [[5, '5 pilihan (A–E)'], [4, '4 pilihan (A–D)'], [3, '3 pilihan (A–C)']])}</select></label><label class="s6">Waktu (menit)<input name="waktu" type="number" min="10" max="240" required value="${f.waktu}"></label>
+    <div class="s12 baris"><button class="btn u" value="api" ${perluATP ? 'disabled' : ''}>Buat soal dengan AI</button><button class="btn" value="manual" ${perluATP ? 'disabled' : ''}>Tanpa kunci API</button></div></form>
+    <section class="kaca kotak"><h2 style="margin-bottom:6px">Soal tersimpan</h2>${list.length ? `<div class="gulir"><table class="tb"><tbody>${list.map(x => `<tr><td><b>${esc(x.topik)}</b><br><span class="redup">${x.isi.soal.length} soal, ${x.isi.form.waktu} menit</span></td><td style="text-align:right"><div class="baris" style="justify-content:flex-end"><button class="btn k u" data-a="soalBuka" data-x="${x.id}">Buka</button><button class="btn k h" data-a="soalHapus" data-x="${x.id}">Hapus</button></div></td></tr>`).join('')}</tbody></table></div>` : '<p class="redup">Belum ada soal.</p>'}</section>`;
+  },
   rpp(p) {
     const list = S.docs.filter(d => d.jenis === 'rpp'), d = list.find(x => x.id === S.rpp);
     if (d) return `<div><button class="btn k" data-a="rppTutup">← Semua RPP</button></div>` + kepalaDok('RPP + LKPD', esc(d.topik), `<button class="btn h" data-a="rppHapus" data-x="${d.id}">Hapus</button><button class="btn" data-a="slideBuka" data-x="${d.id}">${d.isi.slide ? 'Buka slide' : 'Buat slide'}</button>` + tombolUnduh('rpp')) + EDIT + htmlDok(berbingkai(DOK.rpp(p, d)));
@@ -2177,6 +2319,7 @@ async function masuk(u) { S.user = u; S.menu = 'dasbor'; await muatSemua(); gamb
 const daftarSalah = a => a.length ? `<div class="awas" style="max-height:220px;overflow:auto"><b>${a.length} baris dilewati</b><ul style="margin:6px 0 0;padding-left:18px">${a.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : '';
 const tinjau = (judul, ket, salah, n, ya) => new Promise(ok => { const e = tirai(`<h2>${judul}</h2><p>${esc(ket)}</p>${daftarSalah(salah)}<div class="baris" style="justify-content:flex-end"><button class="btn" data-y="0">${n ? 'Batal' : 'Tutup'}</button>${n ? `<button class="btn u" data-y="1">${ya}</button>` : ''}</div>`); e.onclick = v => { const b = v.target.closest('[data-y]'); if (b) { e.remove(); ok(b.dataset.y === '1'); } }; });
 async function rppBanyak(p, f, m, draf) { try { const r = await jalanAI('Membuat RPP dan LKPD', m, () => buatRPPBanyak(p, f, m, draf)); S.rpp = r.id; gambar(); } catch (e) { gambar(); throw drafRPP(p) ? new Error(`${e.message.replace(/[.\s]*$/, '.')} Bagian yang sudah jadi tersimpan. Tekan Lanjutkan untuk meneruskan.`) : e; } }
+async function susunSoal(p, f, butir, m, draf) { try { const r = await jalanAI('Membuat soal dan kisi-kisi', m, () => buatSoal(p, f, butir, m, draf)); S.soal = r.id; S.soalForm = null; gambar(); } catch (e) { gambar(true); throw Object.keys(drafSoal(p)?.jadi || {}).length ? new Error(`${e.message.replace(/[.\s]*$/, '.')} Soal yang sudah jadi tersimpan. Tekan Lanjutkan untuk meneruskan.`) : e; } }
 async function segarkanGuru(id = S.sekolah.id) { await muatDaftar(); await muatSekolah(id); gambar(true); }
 const AKSI = {
   coverGaya(x) { const c = dataCover(aktif()); c.gaya = x; simpanBingkai({ gaya: x }); c.tampil = 'app'; gambar(true); }, coverTampil(x) { dataCover(aktif()).tampil = x; gambar(true); },
@@ -2202,7 +2345,7 @@ const AKSI = {
   async templatGuru() { simpanBerkas(await buatLembar('Guru', KOL_GURU, [], ['Isi satu guru per baris di lembar Guru. Kolom wajib: Nama Lengkap dan NPSN Sekolah.', 'NPSN tiap sekolah bisa dilihat di menu Data Sekolah.', 'Kelas: kosongkan untuk guru SMP. Untuk guru SD, isi 1 sampai 6 bagi guru kelas. Bagi guru mapel semua kelas, isi Agama, PJOK, atau Bahasa Inggris. Bila kosong, guru SD memilih sendiri saat pertama masuk.', 'Username dan Password boleh dikosongkan. Aplikasi membuatkannya dan memberi berkas daftar akun setelah impor.', 'Username: huruf, angka, titik, garis bawah, atau strip, minimal 3 huruf. Password minimal 8 karakter.']), 'Templat Impor Guru', '.xlsx'); toast('Templat diunduh.'); },
   async cepat(x) { if (IS_PREVIEW) await masuk(await db.masuk(x)); },
   async keluar() { await simpanTunda(); try { await db.keluar(); } catch { toko.set('sesi', null); } Object.assign(S, { user: null, perangkat: [], docs: [], ringkas: [], guru: [], kalender: [], cp: [], cpBaca: null, sekolah: {}, daftar: [], rekap: {}, tunggu: [], bukti: new Set(), saring: { kec: '', jenjang: '', cari: '' }, aktif: null, form: null, draf: {}, kalDraf: null, kalTahun: null, rpp: null, slide: null, cover: null, rppMode: 'satu', ai: {}, kaldikTahun: null }); gambar(); },
-  async menu(x) { await simpanTunda(); $('.tirai')?.remove(); S.menu = x; S.form = null; S.draf = {}; S.rpp = null; S.slide = null; if (x === 'atur') { S.ai = {}; for (const k of aktifAI()) if (Date.now() - (toko.get('daftar_' + k)?.t || 0) > UMUR_DAFTAR) ambilModel(k, simpananAI()[k].kunci).then(() => S.menu === 'atur' && gambarAI(k)).catch(() => { /* daftar lama tetap dipakai */ }); } if (S.user.role === 'admin' && ['dasbor', 'guru', 'sekolah'].includes(x)) await muatDaftar(); if (x === 'kalender') S.kalDraf = null; if (x === 'kaldik') S.kalender = await db.list('kalender'); if (x === 'cp') S.cpBaca = null; if (x === 'cp' || x === 'data') S.cp = await db.list('cp').catch(() => S.cp); if (x === 'jurnal') { try { await muatJurnal(); } catch (e) { S.menu = 'dasbor'; gambar(); throw e; } } gambar(); },
+  async menu(x) { await simpanTunda(); $('.tirai')?.remove(); S.menu = x; S.form = null; S.draf = {}; S.rpp = null; S.slide = null; S.soal = null; S.soalForm = null; S.soalTab = null; if (x === 'atur') { S.ai = {}; for (const k of aktifAI()) if (Date.now() - (toko.get('daftar_' + k)?.t || 0) > UMUR_DAFTAR) ambilModel(k, simpananAI()[k].kunci).then(() => S.menu === 'atur' && gambarAI(k)).catch(() => { /* daftar lama tetap dipakai */ }); } if (S.user.role === 'admin' && ['dasbor', 'guru', 'sekolah'].includes(x)) await muatDaftar(); if (x === 'kalender') S.kalDraf = null; if (x === 'kaldik') S.kalender = await db.list('kalender'); if (x === 'cp') S.cpBaca = null; if (x === 'cp' || x === 'data') S.cp = await db.list('cp').catch(() => S.cp); if (x === 'jurnal') { try { await muatJurnal(); } catch (e) { S.menu = 'dasbor'; gambar(); throw e; } } gambar(); },
   lain() { const e = tirai(`<div class="baris antar"><h2>Menu</h2><button class="btn k" data-t>Tutup</button></div><div>${menuSaya().filter(m => !['dasbor', 'atp', 'prosem', 'rpp'].includes(m[0])).map(tombolNav).join('')}<button class="nav" data-a="keluar">${ik('keluar')}Keluar</button></div>`); e.addEventListener('click', v => { if (v.target === e || v.target.closest('[data-t]')) e.remove(); }); },
   bulan(x) { S.geserBulan = (S.geserBulan || 0) + +x; gambar(true); },
   async langkah(x) { const [j, s] = x.split('.'); if (+s) S.sem = +s; await AKSI.menu(j); },
@@ -2228,6 +2371,12 @@ const AKSI = {
   async jHapus(x) { if (!await tanya('Hapus jurnal ini?', 'Isi dan catatan kehadirannya akan dihapus permanen.')) return; await simpanTunda(); await db.hapus('jurnal', x); S.jurnal = S.jurnal.filter(d => d.id !== x); S.jBuka = null; gambar(); toast('Jurnal dihapus.'); },
   jTambah() { const f = simpanFormJ(), l = f.jadwal.at(-1), n = bacaJam(l.jam); f.jadwal.push({ ...l, jam: n ? `${n[1] + 1}-${n[1] + 1 + n[1] - n[0]}` : '', }); gambar(true); $$('[data-bj]').at(-1).querySelector('[data-k=hari]').focus({ preventScroll: true }); },
   jHapusBaris(x) { const f = simpanFormJ(); f.jadwal.splice(+x, 1); gambar(true); },
+  soalBuka(x) { S.soal = x; S.soalTab = null; gambar(); }, async soalTutup() { await simpanTunda(); S.soal = null; gambar(); }, async soalTab(x) { await simpanTunda(); S.soalTab = x; gambar(true); },
+  async soalHapus(x) { if (!await tanya('Hapus soal ini?', 'Lembar soal, kisi-kisi, dan kuncinya akan dihapus permanen.')) return; await simpanTunda(); await db.hapus('dokumen', x); S.docs = S.docs.filter(d => d.id !== x); S.ringkas = S.ringkas.filter(d => d.id !== x); S.soal = null; gambar(); toast('Soal dihapus.'); },
+  async soalUnduh(x) { await simpanTunda(); toast('Menyiapkan berkas Word…'); await unduh(DOK.soal(aktif(), S.docs.find(y => y.id === S.soal), x)); toast('Berkas Word diunduh.'); },
+  async soalLanjut(x, m) { const dr = drafSoal(aktif()); if (!dr || !await pastiAI(m)) return; await susunSoal(aktif(), dr.f, dr.butir, m, dr); },
+  async soalBuang() { if (!await tanya('Buang soal yang belum selesai?', 'Soal yang sudah dibuat AI akan hilang.', 'Buang')) return; toko.set('draf_soal_' + aktif().id, null); gambar(true); },
+  async soalATP(x) { const f = bacaFormSoal(), p = aktif(), q = S.perangkat.find(y => y.guru_id === p.guru_id && y.mapel === p.mapel && +y.kelas === +x), a = (await db.list('dokumen', { perangkat_id: q.id })).find(d => d.jenis === 'atp'), t = daftarTP(q, a); if (!t.length) throw new Error(`ATP ${labelP(q)} belum dibuat.`); f.us[x].teks = t.map(y => y.tujuan).join('\n'); gambar(true); },
   rppMode(x) { S.rppMode = x; gambar(true); },
   async rppLanjut(x, m) { const p = aktif(), dr = drafRPP(p); if (!dr || !await pastiAI(m)) return; await rppBanyak(p, dr.form, m, dr); },
   async rppBuang() { if (!await tanya('Buang RPP yang belum selesai?', 'Bagian yang sudah dibuat AI akan hilang.', 'Buang')) return; toko.set('draf_rpp_' + aktif().id, null); gambar(true); },
@@ -2268,6 +2417,8 @@ const UBAH = {
   jBulan: e => { if (!e.value) return; const f = simpanFormJ(); f.dari = e.value; f.sampai = akhirBulan(e.value); gambar(true); },
   jCatat: e => { S.jCatat = +e.value; gambar(true); }, jHasil: e => { const h = HASIL_J.find(x => x[0] === e.value); if (h) e.form.hasil.value = h[2]; },
   bingkai: e => { simpanBingkai({ gaya: e.value }); gambar(true); },
+  soalJenis: e => { const p = aktif(), f = bacaFormSoal(); f.jenis = e.value; f.waktu = JENIS_SOAL[e.value][2]; f.pilih = pilihTP(p, f); if (e.value === 'us') f.skor.pg = 2; else if (f.skor.pg === 2) f.skor.pg = 1; gambar(true); }, soalSem: e => { const f = bacaFormSoal(); f.sem = +e.value; f.pilih = pilihTP(aktif(), f); gambar(true); },
+  soalSumber: e => { bacaFormSoal().sumber = e.value; gambar(true); }, soalBab: e => { $$(`#fSoal [name=tp][data-bab="${e.dataset.x}"]`).forEach(x => { x.checked = e.checked; }); },
   kecDaftar: e => { e.form.sekolah_id.innerHTML = opsi('', [['', 'Pilih sekolah'], ...sekolahUmum.filter(x => x.kecamatan === e.value).sort((a, b) => jenjang(a).localeCompare(jenjang(b)) || a.nama.localeCompare(b.nama, 'id', { numeric: true })).map(x => [x.id, x.nama])]); UBAH.sekKelas(e.form.sekolah_id); },
   sekKelas: e => { const s = [...sekolahUmum, ...S.daftar].find(x => x.id === +e.value), smp = jenjang(s) === 'SMP', f = e.form, by = $('[data-biaya]', f); $('[data-smp]', f).hidden = !smp; if (by) by.hidden = !s || !wajibBayar(s); $('[data-kelas]', f).hidden = smp; f.kelas.disabled = smp; },
   saring: e => { S.saring[e.dataset.x] = e.value; gambar(true); },
@@ -2342,6 +2493,20 @@ const UBAH = {
   agP: e => { const [s, i, z] = e.dataset.x.split('.'), a = S.kalDraf[s].agenda[i]; a[z][1] = +e.value; if (z === 'dari' && (a.sampai[0] * 10 + a.sampai[1]) < (a.dari[0] * 10 + a.dari[1])) a.sampai = [...a.dari]; gambar(true); }
 };
 const KIRIM = {
+  async fSoal(_, m) {
+    const p = aktif(), f = salin(bacaFormSoal()), baris = t => str(t).split('\n').map(x => x.replace(/^\s*(?:[-•*]|\d+[.)])\s*/, '').trim()).filter(Boolean); let butir;
+    if (f.jenis === 'us') {
+      const ka = kelasAkhir(p); f.us = ka.map(k => ({ kelas: k, n: f.us[k].n, teks: f.us[k].teks })); f.us.forEach(u => { if (u.n && !baris(u.teks).length) throw new Error(`Isi tujuan kelas ${romawi(u.kelas)}, atau ubah jumlah soalnya menjadi 0.`); });
+      butir = f.us.filter(u => u.n).flatMap(u => baris(u.teks).map(t => ({ tujuan: t, materi: '', g: u.kelas, kelas: u.kelas }))); f.us = f.us.map(({ kelas, n }) => ({ kelas, n })); f.n = { pg: f.us.reduce((a, u) => a + u.n, 0) };
+    } else if (f.jenis === 'asat' || f.sumber === 'tp') {
+      const l = daftarTP(p).filter(t => f.pilih.includes(t.kode)); if (!l.length) throw new Error('Centang minimal satu tujuan pembelajaran.'); if (f.jenis === 'asat' && ![1, 2].every(s => l.some(t => t.sem === s))) throw new Error('Centang tujuan dari kedua semester.');
+      butir = l.map(t => ({ tujuan: t.tujuan, materi: t.materi, g: f.jenis === 'asat' ? t.sem : 1 }));
+    } else { butir = baris(f.materi).map(t => ({ tujuan: '', materi: t, g: 1 })); if (!butir.length) throw new Error('Tulis materi yang diujikan.'); }
+    const jml = JB.reduce((a, b) => a + (f.n[b] || 0), 0); if (!jml) throw new Error('Jumlah soal belum diisi.'); if (jml > 80) throw new Error('Jumlah soal paling banyak 80.'); if (f.n.jodoh && f.n.jodoh < 3) throw new Error('Soal menjodohkan minimal 3 nomor, atau isi 0.');
+    if (jml < butir.length && !await tanya(`${butir.length - jml} ${butir[0].tujuan ? 'tujuan' : 'materi'} tidak akan teruji`, `Ada ${butir.length} yang dipilih, tetapi hanya ${jml} soal.`, 'Tetap buat')) return;
+    if (!await pastiAI(m)) return; if (drafSoal(p) && !await tanya('Mulai soal baru?', 'Soal yang belum selesai akan diganti.', 'Mulai baru')) return; for (const k of ['untuk', 'pilih', 'materi']) delete f[k];
+    await susunSoal(p, f, butir, m);
+  },
   async fJurnal(_, m) {
     const f = simpanFormJ(); if (f.sampai < f.dari) throw new Error('Tanggal "Sampai" harus sesudah tanggal "Dari".'); if (utcISO(f.sampai) - utcISO(f.dari) > 100 * HARI) throw new Error('Rentang paling lama sekitar tiga bulan. Buat jurnal per bulan agar rapi.');
     f.jadwal.forEach((j, i) => { if (!bacaJam(j.jam)) throw new Error(`Jam ke- di baris ${i + 1} belum benar. Contoh: 1-2 atau 3.`); });
@@ -2410,7 +2575,7 @@ root.addEventListener('paste', e => { if (e.target.closest?.('.ed')) { e.prevent
 root.addEventListener('keydown', e => { const x = e.target.closest?.('.ed'); if (!x) return; if (e.key === 'Escape' || (e.key === 'Enter' && x.dataset.num)) { e.preventDefault(); x.blur(); } else if (e.key === 'Enter') { e.preventDefault(); document.execCommand('insertText', false, '\n'); } });
 root.addEventListener('focusout', e => {
   const x = e.target.closest?.('.ed'); if (!x) return;
-  const j = S.menu === 'prosem' ? 'prota' : S.menu, d = j === 'jurnal' ? S.jurnal.find(y => y.id === S.jBuka) : j === 'rpp' || j === 'slide' ? S.docs.find(y => y.id === (j === 'slide' ? S.slide : S.rpp)) : dok(j, j === 'kktp' ? S.sem : 0); if (!d) return;
+  const j = S.menu === 'prosem' ? 'prota' : S.menu, d = j === 'jurnal' ? S.jurnal.find(y => y.id === S.jBuka) : ['rpp', 'slide', 'soal'].includes(j) ? S.docs.find(y => y.id === S[j]) : dok(j, j === 'kktp' ? S.sem : 0); if (!d) return;
   const t = x.innerText.replace(/\u00a0/g, ' ').replace(/\n+$/, ''), { p, l, num, ulang, baris } = x.dataset, lama = get(d.isi, p); let v = t;
   if (num) { v = parseInt(t, 10); if (!(v > 0)) { x.textContent = lama; return toast('Isi dengan angka lebih dari 0.', 1); } }
   else if (l) v = t.split('\n').map(s => s.replace(l === 'b' ? /^\s*[•\-*]\s*/ : l === 'a' ? /^\s*[A-J][.)]\s+/ : /^\s*\d+[.)]\s+/, '').trim()).filter(Boolean);
