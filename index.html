@@ -220,6 +220,76 @@ const mapelCP = m => { const k = str(m).trim().toLowerCase(), C = semuaCP(); ret
 const teksCP = el => arr(el).map(([e, t]) => `[${e}]\n${t}`).join('\n\n');
 const cpResmi = (mapel, fase) => teksCP(semuaCP()[mapelCP(mapel)]?.[fase]);
 // Teks resmi versi mana pun (bawaan, terbaru, atau yang pernah diunggah) dikenali sebagai isian otomatis
+// Daftar isi buku siswa Kemendikdasmen (SIBI), disalin dari halaman Daftar Isi tiap buku.
+// Buku lain ditambahkan Admin lewat menu Data Buku dan mengalahkan data bawaan ini.
+const BUKU = {
+  'Ilmu Pengetahuan Alam dan Sosial (IPAS)': {
+    4: ['Edisi Revisi, 2023', `Mengubah Bentuk Energi | Perubahan Energi di Sekitar Kita; Fotosintesis, Proses Penting di Bumi; Mengapa Manusia Mengubah Bentuk Energi?
+Gaya di Sekitar Kita | Apa itu Gaya?; Menyelidiki Gaya Gesek; Menyelidiki Gaya Magnet
+Di Sini Tempat Tinggalku! | Mengenal Peta; Bentang Alam Daerahku
+Iklim dan Perubahannya | Musim dan Iklim di Indonesia; Efek Rumah Kaca; Gas Karbon di Sekitarku
+Ini Khas Daerahku! | Keanekaragaman Hayati; Daerahku Kaya Sumber Daya; Kehidupan Masyarakat Daerahku
+Peranku di Lingkungan Sekolah dan Masyarakat | Peran dan Tugasku di Lingkungan Sekolah dan Masyarakat; Peraturan dan Tanggung Jawabku; Interaksi Sosial di Lingkungan Sekolah dan Masyarakat
+Keragaman Budaya dan Kearifan Lokal | Kearifan Lokal di Masyarakat Sekitarku; Tradisi dan Budaya Masyarakat di Sekitarku; Sikapku Terhadap Keberagaman Budaya
+Menjadi Pahlawan Lingkungan | Lingkungan Kita sedang Terancam; Mengurangi Jejak Karbon; Lestari Budayaku, Lestari Jati Diriku`],
+    5: ['Edisi Revisi, 2024', `Di Mana Indonesia Berada? | Daratan dan Lautan di Indonesia; Indonesia, Zamrud di Khatulistiwa; Kehidupan Sebagai Negara Maritim dan Agraris
+Majulah Daerahku! | Bagaimana Aku Memenuhi Kebutuhanku?; Kegiatan Ekonomi di Daerahku; Aku Pelaku Ekonomi yang Bijak
+Harmoni dalam Ekosistem | Berkenalan dengan Ekosistem; Interaksi Antarkomponen dalam Ekosistem; Peran Manusia dalam Ekosistem
+Air Sumber Kehidupan | Ke mana Air Mengalir; Beginilah Terjadinya Siklus Air; Ke mana Air Bersih di Lingkunganku?
+Daerahku yang Bersejarah | Cerita Masa Lalu Daerahku; Warisan Budaya, Kekayaan Daerahku; Sejarah Akan Membuat Kita Maju!
+Perubahan pada Diriku | Bersiap Menghadapi Masa Puber; Sehat Tubuh dan Pikiranku; Aku Punya Privasi
+Bermain dengan Cahaya | Melihat karena Cahaya; Misteri Bayangan; Duniaku Penuh Warna
+Ramai karena Bunyi | Mendengar karena Bunyi; Tempat Merambat Bunyi; Memantulkan dan Meredam Bunyi`]
+  },
+  'Pendidikan Pancasila': {
+    1: ['cetakan pertama, 2023', `Aku dan Teman-Temanku | Aku Mengenal Diriku; Aku Mengenal Teman-Temanku; Aku Mengenal Aturan Main Bersama Teman
+Aku Patuh pada Aturan | Aturan dalam Keluargaku; Aku Mematuhi Aturan di Rumah; Aku Peduli dengan Tempat Tinggalku
+Aku Mengenal Indonesia | Aku Mengenal Bendera Indonesia; Aku Mengenal Lagu Kebangsaan Indonesia; Aku Mengenal Simbol Lambang Garuda Pancasila
+Aku dan Lingkunganku | Aku Mengenal Lingkungan Tempat Tinggalku; Aku Suka Bergotong Royong; Aku Mengenal Lingkungan Sekolah; Aku Peduli pada Lingkungan Sekolah`],
+    4: ['cetakan pertama, 2023', `Mengenal Lingkungan Sekitar | Identitas Masyarakat di Lingkungan Tempat Tinggalku; Menghargai Perbedaan Identitas Masyarakat; Perangkat Desa dan Kelurahan; Menjelajah Lingkungan Tempat Tinggalku
+Aku Anak yang Disiplin | Aturan di Lingkungan Sekitar; Membuat dan Melaksanakan Aturan; Mendapatkan Hak dan Melakukan Kewajiban
+Kerja Sama di Lingkunganku | Keberagaman Sosial dan Budaya; Gotong Royong; Kompak dan Bersatu; Bahasa Indonesia sebagai Bahasa Persatuan
+Pancasila dalam Diriku | Makna Sila-Sila Pancasila di Masyarakat; Sikap dan Perilaku yang Mencerminkan Pengamalan Pancasila dalam Kehidupan Bermasyarakat; Sejarah Perumusan Pancasila; Karakter Para Perumus Pancasila`],
+    5: ['cetakan pertama, 2023', `Pancasila dalam Kehidupanku | Sejarah Kelahiran Pancasila; Meneladani Perilaku Pancasila; Membiasakan Perilaku Pancasila
+Norma dalam Kehidupanku | Macam-Macam Norma dalam Kehidupanku; Penerapan Norma dalam Kehidupanku; Mempraktikkan Norma di Lingkunganku; Arti Penting Musyawarah dalam Kehidupanku
+Keragaman Budaya Indonesiaku | Budaya Daerah Indonesia; Ayo Lestarikan Budaya Daerah
+Aku dan Lingkungan Sekitarku | Mengenal Karakteristik Wilayah; Gotong Royong di Lingkungan Sekitar; Praktik Gotong Royong di Lingkungan Sekitar`]
+  },
+  'Matematika': {
+    4: ['cetakan pertama, 2022', `Bilangan Cacah sampai 10.000 | Membaca dan Menulis Bilangan Cacah sampai 10.000; Menentukan dan Menggunakan Nilai Tempat Bilangan Cacah sampai 10.000; Membandingkan dan Mengurutkan Bilangan Cacah sampai 10.000; Komposisi dan Dekomposisi Bilangan Cacah sampai 10.000; Penjumlahan Bilangan Cacah sampai 1.000; Pengurangan Bilangan Cacah sampai 1.000; Perkalian Bilangan Cacah sampai 100; Pembagian Bilangan Cacah sampai 100; Faktor dan Kelipatan
+Pecahan | Pecahan dengan Pembilang Satu; Pecahan dengan Penyebut Sama; Pecahan Senilai; Pecahan Desimal Persepuluhan dan Perseratusan; Menghubungkan Pecahan Desimal Perseratusan dengan Konsep Persen
+Pola Gambar dan Pola Bilangan | Pola Gambar; Pola Bilangan
+Pengukuran Luas dan Volume | Pengukuran Luas; Pengukuran Volume
+Bangun Datar | Ciri-Ciri Bangun Datar; Komposisi dan Dekomposisi Bangun Datar
+Piktogram dan Diagram Batang | Piktogram; Diagram Batang`],
+    5: ['cetakan pertama, 2022', `Bilangan Cacah sampai 100.000 | Membaca dan Menulis Bilangan Cacah sampai 100.000 dan Menentukan Nilai Tempatnya; Membandingkan dan Mengurutkan Bilangan Cacah sampai 100.000; Komposisi dan Dekomposisi Bilangan sampai 100.000; Operasi Hitung pada Bilangan Cacah sampai 100.000
+KPK dan FPB | Kelipatan; Kelipatan Persekutuan; Faktor; Faktor Persekutuan; Menentukan KPK dan FPB dengan Menggunakan Faktor Prima
+Bilangan Pecahan | Membandingkan dan Mengurutkan Pecahan; Penjumlahan Bilangan Pecahan; Pengurangan Bilangan Pecahan
+Keliling Bangun Datar | Apakah Keliling Bangun Datar Itu?; Keliling Segitiga; Keliling Segi Empat; Keliling Segi Banyak; Keliling Bangun Gabungan
+Luas Daerah Bangun Datar | Konsep Luas Daerah Bangun Datar; Luas Daerah Bangun Datar; Luas Daerah Bangun Gabungan; Hubungan Keliling dan Luas Daerah Bangun Datar
+Sudut | Sudut Siku-Siku; Pengertian Sudut; Mengukur dan Membandingkan Sudut; Melukis Sudut
+Membandingkan Ciri-Ciri Bangun Datar | Membandingkan Ciri-Ciri Segitiga; Membandingkan Ciri-Ciri Segi Empat
+Data | Mengumpulkan Data; Piktogram; Diagram Batang
+Bilangan Cacah sampai 1.000.000 | Membaca dan Menulis Bilangan Cacah sampai 1.000.000 dan Menentukan Nilai Tempatnya; Mengurutkan dan Membandingkan Bilangan sampai 1.000.000; Komposisi dan Dekomposisi Bilangan sampai 1.000.000`],
+    7: ['cetakan pertama, 2022', `Bilangan Bulat | Memahami Bilangan Bulat; Operasi Hitung Bilangan Bulat; Faktor Bilangan Bulat
+Bilangan Rasional | Di Antara Dua Bilangan Bulat; Membandingkan Bilangan Rasional; Operasi Hitung Bilangan Rasional
+Rasio | Konsep Rasio; Skala; Laju Perubahan Satuan
+Bentuk Aljabar | Unsur-Unsur Bentuk Aljabar; Sifat-Sifat dan Operasi Aljabar; Pemodelan dengan Bentuk Aljabar
+Kesebangunan | Hubungan Antar Sudut; Arti Kesebangunan; Kesebangunan pada Segitiga
+Data dan Diagram | Investigasi Statistika; Macam-Macam Data; Diagram dalam Statistika; Diagram Batang; Diagram Lingkaran; Memilih Diagram yang Tepat`]
+  }
+};
+// Buku tidak membagi bab per semester, jadi bab dibagi dua sama rata menurut urutannya
+const bagiBab = l => { const n = Math.ceil(l.length / 2); return { bab1: l.slice(0, n).join('\n'), bab2: l.slice(n).join('\n') }; };
+const bukuBawaan = (m, k) => { const x = BUKU[m]?.[k]; return x && { mapel: m, kelas: +k, sumber: `Buku siswa ${m} Kelas ${k}, ${x[0]}`, ...bagiBab(x[1].split('\n')) }; };
+const bukuUntuk = (m, k) => S.buku.find(x => x.mapel === m && +x.kelas === +k) || bukuBawaan(m, k);
+const semuaBuku = () => [...S.buku, ...Object.entries(BUKU).flatMap(([m, o]) => Object.keys(o).filter(k => !S.buku.some(x => x.mapel === m && +x.kelas === +k)).map(k => bukuBawaan(m, k)))].sort((a, b) => a.kelas - b.kelas || a.mapel.localeCompare(b.mapel));
+const rapatBab = v => str(v).replace(/\s+/g, ' ').trim();
+// Bab hasil isian otomatis boleh diganti; bab yang diketik atau diubah guru tidak
+const babOtomatis = f => (!rapatBab(f.bab1) && !rapatBab(f.bab2)) || [...S.buku, ...Object.entries(BUKU).flatMap(([m, o]) => Object.keys(o).map(k => bukuBawaan(m, k)))].some(x => rapatBab(x.bab1) === rapatBab(f.bab1) && rapatBab(x.bab2) === rapatBab(f.bab2));
+const isiBuku = (m, k) => { const x = bukuUntuk(m, k); return x ? { bab1: x.bab1, bab2: x.bab2 } : { bab1: '', bab2: '' }; };
+const ketBuku = (m, k) => { const x = bukuUntuk(m, k); return !m ? 'Terisi otomatis dari buku siswa Kemendikdasmen setelah mata pelajaran dipilih.' : x ? `Sumber: ${x.sumber}. Pembagian semester bisa digeser dengan memindahkan barisnya.` : S.user.role === 'admin' ? 'Buku mapel ini belum ada. Unggah PDF-nya di menu Data Buku, atau susun bab dari CP.' : 'Buku mapel ini belum ada di aplikasi. Minta Admin menambahkannya di Data Buku, ketik dari buku paket, atau susun bab dari CP.'; };
+
 const cpPernahResmi = v => { const t = str(v).trim(); return [CP, semuaCP()].some(C => Object.values(C).some(m => Object.values(m).some(f => teksCP(f) === t))) || S.cp.some(x => arr(x.data.lama).includes(sidik(t))); };
 const cpUsang = p => { const baru = cpResmi(p.mapel, p.fase); return !!baru && p.cp.trim() !== baru && cpPernahResmi(p.cp); };
 // Memecah CP menjadi elemen dan butir bernomor. Teks butir tidak diubah, hanya dipisah di titik koma dan titik.
@@ -236,7 +306,7 @@ function bacaCP(teksCP) {
 const daftarButir = el => el.filter(e => !e.proses).map(e => `${e.elemen}\n${e.butir.map(b => `  [${b.kode}] ${b.t}`).join('\n')}`).join('\n');
 
 // ---------- STATE ----------
-const S = { user: null, menu: 'dasbor', perangkat: [], ringkas: [], docs: [], aktif: null, sekolah: {}, daftar: [], rekap: {}, tunggu: [], bukti: new Set(), saring: { kec: '', jenjang: '', cari: '' }, guru: [], kalender: [], cp: [], cpBaca: null, geserBulan: 0, sem: 1, rpp: null, slide: null, kaldikTahun: null, kalTahun: null, kalDraf: null, form: null, draf: {}, jurnal: [], jBuka: null, jForm: null, jCatat: null, jGuru: null, soal: null, soalForm: null, soalTab: null, ai: {} };
+const S = { user: null, menu: 'dasbor', perangkat: [], ringkas: [], docs: [], aktif: null, sekolah: {}, daftar: [], rekap: {}, tunggu: [], bukti: new Set(), saring: { kec: '', jenjang: '', cari: '' }, guru: [], kalender: [], cp: [], cpBaca: null, buku: [], bukuBaca: null, bukuKelas: '', geserBulan: 0, sem: 1, rpp: null, slide: null, kaldikTahun: null, kalTahun: null, kalDraf: null, form: null, draf: {}, jurnal: [], jBuka: null, jForm: null, jCatat: null, jGuru: null, soal: null, soalForm: null, soalTab: null, ai: {} };
 const aktif = () => S.perangkat.find(p => p.id === S.aktif);
 const dok = (jenis, sem = 0) => S.docs.find(d => d.jenis === jenis && d.semester === sem);
 const tahunKini = () => { const d = new Date(), y = d.getFullYear() - (d.getMonth() < 5 ? 1 : 0); return `${y}/${y + 1}`; };
@@ -253,7 +323,7 @@ function terjemah(e) {
   if (/guru_username_key/.test(m)) return 'Username sudah dipakai guru lain.';
   if (/sekolah_npsn_key/.test(m)) return 'NPSN itu sudah dipakai sekolah lain di daftar.';
   if (/guru_sekolah_id_fkey/.test(m)) return 'Sekolah ini masih punya guru. Pindahkan atau hapus gurunya dulu.';
-  if (/Could not find the .*(function|column|table .*(bukti_daftar|jurnal))|dokumen_jenis_check|(menunggu|sekolah_id|npsn|kecamatan|kelas|mapel_ampu)\W.*does not exist/i.test(m)) return 'Database belum diperbarui. Jalankan berkas 11_guru_mapel.sql di Supabase SQL Editor, lalu coba lagi.';
+  if (/Could not find the .*(function|column|table .*(bukti_daftar|jurnal|buku))|dokumen_jenis_check|(menunggu|sekolah_id|npsn|kecamatan|kelas|mapel_ampu)\W.*does not exist/i.test(m)) return 'Database belum diperbarui. Jalankan berkas 12_data_buku.sql di Supabase SQL Editor, lalu coba lagi.';
   if (/guru_username_check|guru_check/.test(m)) return 'Username minimal 3 huruf.';
   if (/public\.cp\b|relation "cp"/.test(m)) return 'Tabel CP belum ada di database. Jalankan berkas 3_tambah_cp.sql di Supabase SQL Editor, lalu coba lagi.';
   if (/kalender_tahun_key/.test(m)) return 'Kalender tahun ini sudah ada.';
@@ -336,7 +406,7 @@ function dataContoh() {
   const resmi = cpResmi('IPAS', 'C'), el = bacaCP(resmi), cari = k => el[0].poin.find(x => x.includes(k)), cp1 = cari('geografis'), cp2 = cari('biotik'), cp3 = cari('cahaya'), cp4 = cp3;
   return {
     sekolah: [{ id: 1, npsn: '00000001', nama: 'SD Negeri Contoh', kecamatan: 'Banggae', kota: 'Majene', kepsek: 'Nama Kepala Sekolah, S.Pd.', nip: '-' }, { id: 2, npsn: '00000002', nama: 'SMP Negeri Contoh', kecamatan: 'Pamboang', kota: 'Majene', kepsek: '', nip: '' }],
-    guru: [{ id: 'g1', username: 'guru', nama: 'Nama Guru, S.Pd.', nip: '-', aktif: true, menunggu: false, sekolah_id: 1, kelas: 5 }, { id: 'g2', username: 'pendaftar', nama: 'Calon Guru, S.Pd.', nip: '', aktif: false, menunggu: true, sekolah_id: 2, kelas: 0, mapel_ampu: 'Matematika' }], kalender: [], cp: [], bukti_daftar: [], jurnal: [],
+    guru: [{ id: 'g1', username: 'guru', nama: 'Nama Guru, S.Pd.', nip: '-', aktif: true, menunggu: false, sekolah_id: 1, kelas: 5 }, { id: 'g2', username: 'pendaftar', nama: 'Calon Guru, S.Pd.', nip: '', aktif: false, menunggu: true, sekolah_id: 2, kelas: 0, mapel_ampu: 'Matematika' }], kalender: [], cp: [], buku: [], bukti_daftar: [], jurnal: [],
     perangkat: [{ id: 'p1', guru_id: 'g1', mapel: mapelCP('IPAS'), kelas: 5, fase: 'C', tahun: '2026/2027', jp: 5, menit: 35, penyusun: 'Nama Guru, S.Pd.', nip: '-', jabatan: 'Guru Kelas V', cp: resmi, bab1: 'Letak Geografis Indonesia | Peta dan batas wilayah; Iklim tropis\nHarmoni dalam Ekosistem | Komponen ekosistem; Rantai makanan', bab2: 'Bermain dengan Cahaya | Sifat cahaya; Alat optik\nRamai karena Bunyi | Sifat bunyi; Pemanfaatan bunyi' }],
     dokumen: [{ id: 'd1', perangkat_id: 'p1', jenis: 'atp', semester: 0, topik: '', isi: {
       cp_poin: el.map(({ elemen, poin }) => ({ elemen, poin })),
@@ -374,13 +444,13 @@ const db = IS_PREVIEW ? dbContoh : dbNyata;
 const urutSekolah = (a, b) => a.kecamatan.localeCompare(b.kecamatan) || jenjang(a).localeCompare(jenjang(b)) || a.nama.localeCompare(b.nama, 'id', { numeric: true });
 async function muatSemua() {
   if (S.user.role === 'admin') {
-    const [kalender, cp] = await Promise.all([db.list('kalender'), db.list('cp').catch(() => []), muatDaftar()]);
-    Object.assign(S, { kalender, cp });
+    const [kalender, cp, buku] = await Promise.all([db.list('kalender'), db.list('cp').catch(() => []), db.list('buku').catch(() => []), muatDaftar()]);
+    Object.assign(S, { kalender, cp, buku });
     const lama = toko.get('sekolah'), ada = id => S.daftar.some(x => x.id === id);
     return muatSekolah(ada(S.sekolah.id) ? S.sekolah.id : ada(lama) ? lama : S.daftar.find(x => S.rekap[x.id])?.id || S.daftar[0]?.id);
   }
-  const [perangkat, ringkas, kalender, sekolah, cp] = await Promise.all([db.list('perangkat'), db.ringkas(), db.list('kalender'), db.sekolahSaya(), db.list('cp').catch(() => [])]);
-  Object.assign(S, { cp, perangkat, ringkas, kalender, sekolah: sekolah || {} });
+  const [perangkat, ringkas, kalender, sekolah, cp, buku] = await Promise.all([db.list('perangkat'), db.ringkas(), db.list('kalender'), db.sekolahSaya(), db.list('cp').catch(() => []), db.list('buku').catch(() => [])]);
+  Object.assign(S, { cp, buku, perangkat, ringkas, kalender, sekolah: sekolah || {} });
   await pilihAwal();
 }
 const pilihAwal = () => { const lama = toko.get('aktif'); return pilihPerangkat(S.perangkat.some(p => p.id === lama) ? lama : S.perangkat[0]?.id || null); };
@@ -1174,11 +1244,12 @@ Gunakan gaya desain modern, clean, dan edukatif.`;
 let pdfSiap;
 const muatPdf = () => pdfSiap ||= import(CDN_PDF + 'pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = CDN_PDF + 'pdf.worker.min.mjs'; return m; }).catch(() => { pdfSiap = null; throw new Error('Pustaka PDF gagal dimuat. Periksa internet, lalu coba lagi.'); });
 // PDF -> baris teks beserta tepi kanan dan lebar kata pertamanya (untuk mengenali judul yang terpotong ke baris berikutnya)
-async function barisPdf(file) {
+async function barisPdf(file, maks = Infinity) {
   const lib = await muatPdf(); let doc; try { doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise; } catch { throw new Error('PDF tidak bisa dibuka. Pastikan berkasnya tidak rusak atau berkata sandi.'); }
   const out = [];
-  for (let n = 1; n <= doc.numPages; n++) {
-    if (batal?.signal.aborted) throw new Error('Dibatalkan.'); if (n % 10 === 1) langkah(`Membaca halaman ${n} dari ${doc.numPages}…`);
+  const akhir = Math.min(maks, doc.numPages);
+  for (let n = 1; n <= akhir; n++) {
+    if (batal?.signal.aborted) throw new Error('Dibatalkan.'); if (n % 10 === 1) langkah(`Membaca halaman ${n} dari ${akhir}…`);
     const hal = await doc.getPage(n), isi = (await hal.getTextContent()).items.filter(i => i.str && i.str.replace(/[\u200b\s]/g, '')).map(i => ({ t: i.str.replace(/\u200b/g, ' '), x: i.transform[4], y: i.transform[5], w: i.width, h: Math.abs(i.transform[3]) || 10 })), baris = [];
     for (const i of isi) { const b = baris.find(z => Math.abs(z.y - i.y) < i.h * .45); if (b) b.i.push(i); else baris.push({ y: i.y, i: [i] }); }
     baris.sort((a, b) => b.y - a.y).forEach(b => {
@@ -1189,6 +1260,57 @@ async function barisPdf(file) {
   }
   doc.destroy(); return out;
 }
+// ---------- DATA BUKU: membaca daftar isi dari PDF buku SIBI ----------
+const ANGKA_ROMAWI = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9 };
+const NAMA_BUKU = [[/alam dan sosial|\bipas\b/i, 'Ilmu Pengetahuan Alam dan Sosial (IPAS)'], [/pengetahuan alam|\bipa\b/i, 'Ilmu Pengetahuan Alam (IPA)'], [/pengetahuan sosial|\bips\b/i, 'Ilmu Pengetahuan Sosial (IPS)'], [/jasmani|pjok/i, 'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)'], [/koding|artifisial/i, 'Koding dan Kecerdasan Artifisial'], [/pancasila/i, 'Pendidikan Pancasila'], [/bahasa indonesia/i, 'Bahasa Indonesia'], [/bahasa inggris|english|my next words/i, 'Bahasa Inggris'], [/agama.{0,3}(islam|kristen|katolik|hindu|buddha|khonghucu)/i, m => `Pendidikan Agama ${m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()} dan Budi Pekerti`], [/matematika/i, 'Matematika'], [/informatika/i, 'Informatika'], [/seni (rupa|musik|tari|teater)/i, m => `Seni ${m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()}`], [/prakarya/i, 'Prakarya']];
+function kenaliBuku(baris) {
+  const t = baris.map(b => b.t).join('\n'), judul = /([^\n]{0,120})\s+(?:untuk\s+)?(?:SD|SMP)[^\n]{0,14}\s+kelas\s+(VIII|VII|VI|IV|IX|V|III|II|I|[1-9])\b/i.exec(t), dari = judul?.[1] || '', kk = judul?.[2] || /kelas\s+(VIII|VII|VI|IV|IX|V|III|II|I|[1-9])\b/i.exec(t)?.[1] || '';
+  let mapel = ''; for (const teks of [dari, t.slice(0, 1500)]) { for (const [r, n] of NAMA_BUKU) { const m = !mapel && r.exec(teks); if (m) mapel = typeof n === 'string' ? n : n(m); } if (mapel) break; }
+  const ed = /(edisi revisi|cetakan [a-z]+(?: edisi revisi)?)[\s,(]*?(20\d\d)/i.exec(t.replace(/\n/g, ' ')), th = ed?.[2] || /\b(202\d)\b/.exec(t)?.[1] || '';
+  return { mapel: mapelCP(mapel) || mapel, kelas: ANGKA_ROMAWI[kk.toUpperCase()] || +kk || 0, edisi: ed ? `${/revisi/i.test(ed[1]) ? 'Edisi Revisi' : ed[1].toLowerCase()}, ${th}` : th ? `terbitan ${th}` : '', guru: /panduan guru|buku guru/i.test(t.slice(0, 1200)) };
+}
+const bersihJudul = v => v.replace(/[\s.…·_]{3,}\s*(\d+|[ivxl]+)?\s*$/i, '').replace(/\s+\d{1,3}$/, '').replace(/[|;]/g, ',').replace(/\s+/g, ' ').trim();
+// Daftar isi yang rapi ("Bab 1 Judul .... 5", lalu "A. Subbab .... 7") dibaca tanpa AI
+function uraiDaftarIsi(baris) {
+  const awal = baris.findIndex(b => /^daftar isi\b(?!.*\d)/i.test(b.t)); if (awal < 0) return [];
+  const bab = []; let kini = null, buka = null;
+  for (const { t } of baris.slice(awal + 1, awal + 260)) {
+    if (/^(glosarium|daftar pustaka|indeks|profil|biodata|pelaku perbukuan|daftar sumber|daftar gambar|daftar tabel)/i.test(t)) { if (bab.length > 1) break; continue; }
+    const b = /^(?:bab|unit)\s*(\d+|[ivx]+)\b\s*[|:.\-–]?\s*(.*)$/i.exec(t), nomor = b ? +b[1] || { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12 }[b[1].toUpperCase()] : 0;
+    if (b) { if (nomor !== bab.length + 1) { if (nomor <= bab.length) break; return []; } kini = { judul: bersihJudul(b[2]), sub: [] }; bab.push(kini); buka = /\d\s*$/.test(b[2]) ? null : kini; continue; }
+    if (!kini) continue;
+    const s = /^(?:topik\s+)?([A-J])\s*[.:]\s*(.+)$/i.exec(t);
+    if (s) { kini.sub.push(bersihJudul(s[2])); buka = /\d\s*$/.test(s[2]) ? null : 'sub'; continue; }
+    if (buka && !/^(proyek|uji|latihan|asesmen|refleksi|rangkuman|peta konsep|evaluasi|tujuan|kata kunci|\d)/i.test(t)) { if (buka === 'sub') kini.sub[kini.sub.length - 1] = bersihJudul(`${kini.sub.at(-1)} ${t}`); else kini.judul = bersihJudul(`${kini.judul} ${t}`); if (/\d\s*$/.test(t)) buka = null; }
+  }
+  return bab.length > 1 && bab.every(b => b.judul.length > 1 && b.judul.length < 140) ? bab : [];
+}
+const barisBab = b => str(b.judul).replace(/[|\n]/g, ' ').trim() + (strs(b.sub).length ? ` | ${strs(b.sub).map(x => x.replace(/[|;\n]/g, ',')).join('; ')}` : '');
+async function daftarIsiAI(baris, manual) {
+  const i = baris.findIndex(b => /daftar isi/i.test(b.t)), teks = baris.slice(Math.max(0, i), Math.max(0, i) + 420).map(b => b.t).join('\n').slice(0, 14000), padat = v => v.toLowerCase().replace(/[^a-z0-9]/g, ''), semua = padat(baris.map(b => b.t).join(''));
+  return mintaAI('Membaca daftar isi buku', `Berikut teks halaman awal sebuah buku siswa. Susun daftar bab dan subbabnya.
+"""${teks}"""
+
+Ketentuan:
+1. Salin judul persis seperti di teks. Jangan menambah, menebak, atau mengubah judul.
+2. Ambil bab materi saja. Lewati kata pengantar, prakata, petunjuk, glosarium, daftar pustaka, indeks, proyek, uji pemahaman, dan refleksi.
+3. Bila subbab tidak tertulis, isi "sub" dengan daftar kosong.
+
+Bentuk JSON:
+{"bab":[{"judul":"","sub":["",""]}]}`, j => {
+    const bab = arr(j.bab).filter(b => str(b.judul).trim()).map(b => ({ judul: bersihJudul(str(b.judul).replace(/^(bab|unit)\s*\w+\s*[.:|\-–]?\s*/i, '')), sub: strs(b.sub).map(x => bersihJudul(x.replace(/^[A-Z]\s*[.:]\s*/, ''))) }));
+    if (!bab.length) throw new Error('Jawaban AI bukan format yang diminta: daftar bab kosong.');
+    return { isi: bab, salah: bab.flatMap(b => [b.judul, ...b.sub]).filter(x => !semua.includes(padat(x))).map(x => `"${x}" tidak ada di teks buku.`) };
+  }, manual);
+}
+async function bacaBuku(file) {
+  const baris = await denganProses(`Membaca ${file.name}`, () => barisPdf(file, 24)), info = kenaliBuku(baris);
+  if (baris.reduce((n, b) => n + b.t.length, 0) < 200) throw new Error(`${file.name}: teksnya tidak bisa dibaca karena berupa gambar. Pakai Isi sendiri.`);
+  let bab = uraiDaftarIsi(baris), ai = false;
+  if (!bab.length) { const m = !kunciAI().kunci; ai = true; bab = await jalanAI('Membaca daftar isi buku', m, () => daftarIsiAI(baris, m)); }
+  return { mapel: info.mapel, kelas: info.kelas, guru: info.guru, ai, berkas: file.name, sumber: info.mapel ? `Buku siswa ${info.mapel}${info.kelas ? ` Kelas ${info.kelas}` : ''}${info.edisi ? `, ${info.edisi}` : ''}` : file.name, ...bagiBab(bab.map(barisBab)) };
+}
+
 const tanpaKurung = v => v.toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 function namaMapel(judul) {
   const n = judul.split(/CAPAIAN PEMBELAJARAN/).map(x => x.trim()).filter(Boolean)[0] || '', ada = Object.keys(semuaCP()).find(k => tanpaKurung(k) === tanpaKurung(n));
@@ -1740,8 +1862,8 @@ const dialogManual = (judul, prompt, rapikan, lampiran) => new Promise((ok, no) 
 });
 
 const I = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-const IK = { soal: I('<path d="M6 3h9l4 4v14H6z"/><path d="M9.500 10.500a2.500 2.500 0 113.500 2.300c-.7.300-1 .8-1 1.500M12 17.500h.01"/>'), jurnal: I('<path d="M6 3h11a2 2 0 012 2v16H6a2 2 0 01-2-2V5a2 2 0 012-2z"/><path d="M8 3v18M11 8h5M11 12h5M11 16h3"/>'), dasbor: I('<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>'), data: I('<path d="M5 4h11l3 3v13H5z"/><path d="M9 9h6M9 13h6M9 17h3"/>'), atp: I('<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H15a3 3 0 010 6H9a3 3 0 000 6h6.5"/>'), kktp: I('<path d="M4 6l2 2 3-4M4 16l2 2 3-4M13 6h7M13 16h7"/>'), prota: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>'), prosem: I('<path d="M4 6h5M9 12h5M14 18h6M4 3v18M20 3v18"/>'), rpp: I('<path d="M12 6c-2-2-5-2-8-1.500v14c3-.5 6-.5 8 1.500 2-2 5-2 8-1.500v-14C17 4 14 4 12 6zM12 6v14"/>'), slide: I('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8M10 8l4 2-4 2z"/>'), atur: I('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100"/>'), guru: I('<circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-3.500 2.700-6 6-6s6 2.500 6 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2 .8 3 2.800 3 5.500"/>'), sekolah: I('<path d="M4 20V9l8-5 8 5v11zM4 20h16M10 20v-5h4v5M9 11h.01M15 11h.01"/>'), kalender: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/>'), lain: I('<path d="M4 7h16M4 12h16M4 17h16"/>'), keluar: I('<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>') };
-const WARNA_IK = { soal: '#EF9A4E', jurnal: '#5FB37F', dasbor: '#9A80DC', data: '#6E9BE0', atp: '#EC7F95', kktp: '#5FB37F', rpe: '#6E9BE0', cover: '#EF9A4E', prota: '#EF9A4E', prosem: '#DDA92E', rpp: '#6E9BE0', slide: '#EC7F95', kaldik: '#EC7F95', kalender: '#EC7F95', cp: '#5FB37F', atur: '#9A80DC', guru: '#EF9A4E', sekolah: '#6E9BE0', keluar: '#A79BB5' };
+const IK = { buku: I('<path d="M5 4h5a2 2 0 012 2v14a2 2 0 00-2-2H5zM19 4h-5a2 2 0 00-2 2v14a2 2 0 012-2h5z"/>'), soal: I('<path d="M6 3h9l4 4v14H6z"/><path d="M9.500 10.500a2.500 2.500 0 113.500 2.300c-.7.300-1 .8-1 1.500M12 17.500h.01"/>'), jurnal: I('<path d="M6 3h11a2 2 0 012 2v16H6a2 2 0 01-2-2V5a2 2 0 012-2z"/><path d="M8 3v18M11 8h5M11 12h5M11 16h3"/>'), dasbor: I('<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>'), data: I('<path d="M5 4h11l3 3v13H5z"/><path d="M9 9h6M9 13h6M9 17h3"/>'), atp: I('<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H15a3 3 0 010 6H9a3 3 0 000 6h6.5"/>'), kktp: I('<path d="M4 6l2 2 3-4M4 16l2 2 3-4M13 6h7M13 16h7"/>'), prota: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>'), prosem: I('<path d="M4 6h5M9 12h5M14 18h6M4 3v18M20 3v18"/>'), rpp: I('<path d="M12 6c-2-2-5-2-8-1.500v14c3-.5 6-.5 8 1.500 2-2 5-2 8-1.500v-14C17 4 14 4 12 6zM12 6v14"/>'), slide: I('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8M10 8l4 2-4 2z"/>'), atur: I('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100"/>'), guru: I('<circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-3.500 2.700-6 6-6s6 2.500 6 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2 .8 3 2.800 3 5.500"/>'), sekolah: I('<path d="M4 20V9l8-5 8 5v11zM4 20h16M10 20v-5h4v5M9 11h.01M15 11h.01"/>'), kalender: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/>'), lain: I('<path d="M4 7h16M4 12h16M4 17h16"/>'), keluar: I('<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>') };
+const WARNA_IK = { buku: '#6E9BE0', soal: '#EF9A4E', jurnal: '#5FB37F', dasbor: '#9A80DC', data: '#6E9BE0', atp: '#EC7F95', kktp: '#5FB37F', rpe: '#6E9BE0', cover: '#EF9A4E', prota: '#EF9A4E', prosem: '#DDA92E', rpp: '#6E9BE0', slide: '#EC7F95', kaldik: '#EC7F95', kalender: '#EC7F95', cp: '#5FB37F', atur: '#9A80DC', guru: '#EF9A4E', sekolah: '#6E9BE0', keluar: '#A79BB5' };
 const ik = (k, c) => `<span class="ik" style="--c:${c || WARNA_IK[k]}">${IK[k]}</span>`;
 // Ilustrasi asli aplikasi: Si Buku (maskot) dan tanaman pot. "u" membuat id gradien unik.
 const maskot = u => `<svg class="gbr" viewBox="0 0 160 160" aria-hidden="true"><defs><linearGradient id="a${u}" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#C3AEF2"/><stop offset="1" stop-color="#8A6CD6"/></linearGradient><linearGradient id="b${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE29A"/><stop offset="1" stop-color="#F3B94A"/></linearGradient><radialGradient id="c${u}" cx=".35" cy=".25" r=".9"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#F6E6DA"/></radialGradient></defs>
@@ -1751,7 +1873,7 @@ const maskot = u => `<svg class="gbr" viewBox="0 0 160 160" aria-hidden="true"><
 <rect x="42" y="32" width="84" height="100" rx="20" fill="url(#c${u})"/><path d="M118 46v72M112 44v76" stroke="#E6D3C6" stroke-width="2.500" fill="none"/><rect x="34" y="28" width="78" height="104" rx="20" fill="url(#a${u})"/><path d="M46 38c10-4 30-4 42-2" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none" opacity=".45"/><path d="M88 28h14v27l-7-6-7 6z" fill="#F58DA2"/>
 <circle cx="57" cy="80" r="6" fill="#3E3154"/><circle cx="89" cy="80" r="6" fill="#3E3154"/><circle cx="59.200" cy="77.800" r="2" fill="#fff"/><circle cx="91.200" cy="77.800" r="2" fill="#fff"/><ellipse cx="48" cy="92" rx="6.500" ry="4.500" fill="#F7A3B5" opacity=".85"/><ellipse cx="98" cy="92" rx="6.500" ry="4.500" fill="#F7A3B5" opacity=".85"/><path d="M65 91c3 8 13 8 16 0z" fill="#5B3A6E"/></svg>`;
 const tanaman = `<svg class="gbr" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 62C30 60 20 46 20 30c17 1 29 12 30 32z" fill="#7CC596"/><path d="M50 62c20-2 30-16 30-32-17 1-29 12-30 32z" fill="#5FB37F"/><path d="M50 64C40 48 41 26 50 12c9 14 10 36 0 52z" fill="#93D3A8"/><path d="M27 62h46l-5 27a7 7 0 01-7 5H39a7 7 0 01-7-5z" fill="#F5A3B0"/><rect x="23" y="57" width="54" height="13" rx="6.500" fill="#FBBFC8"/></svg>`;
-const MENU = [['dasbor', 'Dasbor'], ['data', 'Data Perangkat'], ['atp', 'CP–ATP'], ['kktp', 'KKTP'], ['rpe', 'RPE'], ['prota', 'PROTA'], ['prosem', 'PROSEM'], ['rpp', 'RPP + LKPD'], ['soal', 'Soal & Kisi-kisi'], ['slide', 'Slide Presentasi'], ['cover', 'Cover'], ['jurnal', 'Jurnal Pembelajaran'], ['atur', 'Pengaturan']], MENU_ADMIN = [['guru', 'Kelola Guru'], ['sekolah', 'Data Sekolah'], ['cp', 'Data CP'], ['kalender', 'Kalender Pekan']];
+const MENU = [['dasbor', 'Dasbor'], ['data', 'Data Perangkat'], ['atp', 'CP–ATP'], ['kktp', 'KKTP'], ['rpe', 'RPE'], ['prota', 'PROTA'], ['prosem', 'PROSEM'], ['rpp', 'RPP + LKPD'], ['soal', 'Soal & Kisi-kisi'], ['slide', 'Slide Presentasi'], ['cover', 'Cover'], ['jurnal', 'Jurnal Pembelajaran'], ['atur', 'Pengaturan']], MENU_ADMIN = [['guru', 'Kelola Guru'], ['sekolah', 'Data Sekolah'], ['cp', 'Data CP'], ['buku', 'Data Buku'], ['kalender', 'Kalender Pekan']];
 const menuUtama = () => S.user.role === 'guru' ? MENU.flatMap(m => m[0] === 'atur' ? [['kaldik', 'Kalender Pendidikan'], m] : [m]) : MENU;
 const menuSaya = () => [...menuUtama(), ...(S.user.role === 'admin' ? MENU_ADMIN : [])];
 const tombolNav = ([k, t]) => `<button class="nav ${S.menu === k ? 'on' : ''}" ${S.menu === k ? 'aria-current="page"' : ''} data-a="menu" data-x="${k}">${ik(k)}${t}${k === 'guru' && S.tunggu.length ? `<span class="lencana">${S.tunggu.length}</span>` : ''}</button>`;
@@ -2069,7 +2191,7 @@ const HAL = {
     const f = S.form || aktif() || {}, b = !f.id;
     if (b && S.user.role === 'admin') f.guru_id ||= S.guru[0]?.id;
     const kunci = kunciKelas(f), khusus = khususP(f), satu = b && khusus && !f.mapel && mapelBoleh(f).length === 1 && mapelBoleh(f)[0], smp = smpP(f), k = f.kelas || (smp ? 7 : kunci) || (satu ? [1, 2, 3, 4, 5, 6].find(z => cpResmi(satu, faseDari(z))) : 0) || (khusus ? 1 : 5);
-    if (satu) Object.assign(f, { mapel: satu, fase: faseDari(k), cp: cpResmi(satu, faseDari(k)) });
+    if (satu) Object.assign(f, { mapel: satu, fase: faseDari(k), cp: cpResmi(satu, faseDari(k)), ...(babOtomatis(f) && isiBuku(satu, k)) });
     return `<div class="baris antar"><div><h1>${b ? 'Perangkat baru' : 'Data perangkat'}</h1><p class="redup">Semua dokumen mengambil isi dari sini.</p></div>${b ? '' : '<button class="btn" data-a="baru">Perangkat baru</button>'}</div>
     <form id="fPerangkat" class="kaca kotak grid" data-mapel="${esc(f.mapel || '')}" data-kelas="${k}"><input type="hidden" name="id" value="${esc(f.id || '')}">
     ${S.user.role === 'admin' ? `<label class="s12">Guru pemilik<select name="guru_id" data-c="pemilik" required>${opsi(f.guru_id, S.guru.map(g => [g.id, g.nama]))}</select>${S.guru.length ? '' : '<span class="bantu">Belum ada guru di sekolah ini. Tambahkan dulu di menu Kelola Guru.</span>'}</label>` : ''}
@@ -2077,7 +2199,7 @@ const HAL = {
     <label class="s4">Tahun pelajaran<select name="tahun">${opsi(f.tahun || tahunKini(), daftarTahun())}</select></label><label class="s4">JP per pekan<input name="jp" type="number" min="1" max="20" required value="${f.jp || 5}"></label><label class="s4">Menit per JP<input name="menit" type="number" min="20" max="60" required value="${f.menit || menitDari(k)}"></label>
     <label class="s4">Nama penyusun<input name="penyusun" required value="${esc(f.penyusun ?? (S.user.role === 'guru' ? S.user.nama : ''))}"></label><label class="s4">NIP<input name="nip" value="${esc(f.nip ?? S.user.nip)}"></label><label class="s4">Jabatan di tanda tangan<input name="jabatan" value="${esc(f.jabatan ?? 'Guru Mata Pelajaran')}"></label>
     <label class="s12">Capaian Pembelajaran<textarea name="cp" required style="min-height:230px">${esc(f.cp)}</textarea></label><div class="s12 baris" style="margin-top:-8px"><span class="bantu" id="ketCP" style="flex:1;min-width:220px;margin:0" aria-live="polite">${ketCP(f)}</span><button type="button" class="btn k" data-a="cpMuat">Isi ulang dari CP resmi</button></div>
-    <div class="s12 baris antar"><div><h2>Bab dan materi</h2><p class="redup">Ketik sesuai buku paket, atau biarkan AI menyusunnya dari CP di atas.</p></div><button type="button" class="btn" data-a="babOto">Susun bab dari CP</button></div>
+    <div class="s12 baris antar"><div style="flex:1;min-width:240px"><h2>Bab dan materi</h2><p class="redup">${esc(ketBuku(f.mapel, k))}</p></div><div class="baris">${bukuUntuk(f.mapel, k) ? '<button type="button" class="btn" data-a="babBuku">Isi ulang dari buku</button>' : ''}<button type="button" class="btn" data-a="babOto">Susun bab dari CP</button></div></div>
     <label class="s6">Bab semester Ganjil<textarea name="bab1" required>${esc(f.bab1)}</textarea><span class="bantu">Satu bab per baris: Judul bab | subbab 1; subbab 2</span></label><label class="s6">Bab semester Genap<textarea name="bab2" required>${esc(f.bab2)}</textarea><span class="bantu">Nomor bab melanjutkan semester Ganjil secara otomatis.</span></label>
     <div class="s12 baris"><button class="btn u">Simpan${b ? '' : ' perubahan'}</button></div></form>`;
   },
@@ -2170,6 +2292,18 @@ const HAL = {
       ${Object.entries(B.isi).map(([m, f], i) => { const b = beda(m, f); return `<div style="border-top:1px solid var(--garis);padding:12px 0"><div class="baris"><label style="flex:1;min-width:200px"><input type="checkbox" name="m${i}" value="${esc(m)}" ${b === 'sama' ? '' : 'checked'}>${esc(m)}</label><span style="font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:7px;background:${warna[b][1]}">${warna[b][0]}</span></div><details style="margin:6px 0 0 28px"><summary class="redup" style="cursor:pointer">Fase ${Object.keys(f).sort().join(', ')}, ${Object.values(f).flat().length} elemen</summary>${rinci(f)}</details></div>`; }).join('')}
       <div class="baris" style="margin-top:14px"><button class="btn u">Simpan yang dicentang</button><button type="button" class="btn" data-a="cpBatal">Batal</button></div></form>` : ''}
     <section class="kaca kotak"><h2 style="margin-bottom:6px">CP yang berlaku</h2>${Object.keys(C).sort((a, b) => a.localeCompare(b)).map(m => { const u = S.cp.find(x => x.mapel === m); return `<div style="border-top:1px solid var(--garis);padding:12px 0"><div class="baris antar"><div style="flex:1;min-width:200px"><b>${esc(m)}</b><br><span class="redup">${u ? `Diunggah ${tglSingkat(u.diubah)} dari ${esc(u.sumber)}` : 'Bawaan aplikasi'}</span></div>${u ? `<button class="btn k h" data-a="cpHapus" data-x="${u.id}">${CP[m] ? 'Kembalikan ke bawaan' : 'Hapus'}</button>` : ''}</div><details style="margin-top:6px"><summary class="redup" style="cursor:pointer">Fase ${Object.keys(C[m]).sort().join(', ')}</summary>${rinci(C[m])}</details></div>`; }).join('')}</section>`;
+  },
+  buku() {
+    const B = S.bukuBaca, k = S.bukuKelas, tampil = semuaBuku().filter(x => !k || +x.kelas === +k), mapelBuku = v => { const l = daftarMapel(); return opsi(v, [['', 'Pilih mata pelajaran'], ...l, ...(v && !l.includes(v) ? [v] : [])]); };
+    return `<div><h1>Data Buku</h1><p class="redup">Bab dan materi di Data Perangkat guru terisi otomatis dari daftar isi buku di sini.</p></div>
+    <section class="kaca kotak"><div class="baris antar"><div style="flex:1;min-width:240px"><h2>Tambah buku</h2><p class="redup">Unduh PDF buku siswa edisi terbaru dari <a href="https://buku.kemendikdasmen.go.id/katalog/buku-kurikulum-merdeka" target="_blank" rel="noopener">SIBI Kemendikdasmen</a>, lalu pilih berkasnya di sini. Boleh beberapa buku sekaligus. PDF hanya dibaca di perangkat ini, tidak diunggah.</p></div><div class="baris"><button class="btn" data-a="bukuTulis">Isi sendiri</button><button class="btn u" data-a="pilihBerkas" data-x="bukuBerkas">Pilih PDF buku</button></div><input type="file" id="bukuBerkas" data-c="bukuBerkas" accept=".pdf" multiple aria-label="Berkas PDF buku siswa" hidden></div></section>
+    ${B ? `<form class="kaca kotak" data-f="fBuku"><h2>${B.length > 1 ? `Periksa ${B.length} buku` : 'Periksa isi buku'}</h2><p class="redup" style="margin:4px 0 12px">Cocokkan dengan daftar isi di buku, lalu simpan. Satu bab per baris: Judul bab | subbab 1; subbab 2</p>
+      ${B.map((x, i) => `<div class="grid" style="border-top:1px solid var(--garis);padding:14px 0">${x.berkas ? `<div class="s12"><b>${esc(x.berkas)}</b>${x.ai ? '<br><span class="redup">Dibaca oleh AI, jadi periksa judulnya dengan teliti.</span>' : ''}${x.guru ? '<br><span style="color:#A52F49;font-size:13px;font-weight:600">Ini tampaknya buku panduan guru. Pakai buku siswa.</span>' : ''}</div>` : ''}
+      <label class="s6">Mata pelajaran<select name="m${i}" required>${mapelBuku(x.mapel)}</select></label><label class="s3 d">Kelas<select name="k${i}" required>${opsi(x.kelas || '', [['', 'Pilih'], ...Array.from({ length: 9 }, (_, n) => [n + 1, `Kelas ${n + 1}`])])}</select></label><label class="s3 d">Sumber<input name="s${i}" required maxlength="200" value="${esc(x.sumber)}" placeholder="Judul buku dan edisi"></label>
+      <label class="s6">Bab semester Ganjil<textarea name="a${i}" required style="min-height:170px">${esc(x.bab1)}</textarea></label><label class="s6">Bab semester Genap<textarea name="b${i}" required style="min-height:170px">${esc(x.bab2)}</textarea></label>${B.length > 1 ? `<div class="s12"><button type="button" class="btn k" data-a="bukuBuang" data-x="${i}">Lewati buku ini</button></div>` : ''}</div>`).join('')}
+      <div class="baris"><button class="btn u">Simpan</button><button type="button" class="btn" data-a="bukuBatal">Batal</button></div></form>` : ''}
+    <section class="kaca kotak"><div class="baris antar" style="margin-bottom:6px"><h2>${tampil.length} buku tersedia</h2><label class="baris" style="gap:8px;flex-wrap:nowrap">Kelas<select data-c="bukuKelas" style="width:auto;margin:0">${opsi(k || '', [['', 'Semua'], ...Array.from({ length: 9 }, (_, n) => [n + 1, `Kelas ${n + 1}`])])}</select></label></div>
+    ${tampil.map(x => `<div style="border-top:1px solid var(--garis);padding:12px 0"><div class="baris antar"><div style="flex:1;min-width:200px"><b>${esc(x.mapel)}, Kelas ${x.kelas}</b><br><span class="redup">${esc(x.sumber)}${x.id ? `. Disimpan ${tglSingkat(x.diubah)}` : ''}</span></div><div class="baris"><button class="btn k" data-a="bukuUbah" data-x="${esc(`${x.kelas}|${x.mapel}`)}">Ubah</button>${x.id ? `<button class="btn k h" data-a="bukuHapus" data-x="${x.id}">${BUKU[x.mapel]?.[x.kelas] ? 'Kembalikan ke bawaan' : 'Hapus'}</button>` : ''}</div></div><details style="margin-top:6px"><summary class="redup" style="cursor:pointer">${(x.bab1 + '\n' + x.bab2).split('\n').filter(Boolean).length} bab</summary>${[['Ganjil', x.bab1], ['Genap', x.bab2]].map(([s, v]) => `<h3 style="margin:10px 0 4px">Semester ${s}</h3><p style="margin:0;white-space:pre-wrap;font-size:14px">${esc(v)}</p>`).join('')}</details></div>`).join('') || '<p class="redup" style="padding:10px 0">Belum ada buku untuk kelas ini.</p>'}</section>`;
   },
   // Tampilan baca-saja untuk guru; pengisiannya tetap oleh Admin di Kalender Pekan
   kaldik() {
@@ -2273,6 +2407,7 @@ function ketCP(f) {
   return cpPernahResmi(f.cp) ? 'Ada CP terbaru untuk mapel ini. Tekan "Isi ulang dari CP resmi", simpan, lalu buat ulang ATP.' : `CP di sini berbeda dari teks resmi ${m} Fase ${fase}.`;
 }
 // CP hasil isian otomatis boleh ditimpa; CP yang diketik atau diedit guru tidak
+const isianBuku = d => S.bukuBaca.map((x, i) => ({ ...x, mapel: d[`m${i}`], kelas: +d[`k${i}`] || '', sumber: str(d[`s${i}`]).trim(), bab1: str(d[`a${i}`]).split('\n').map(y => y.trim()).filter(Boolean).join('\n'), bab2: str(d[`b${i}`]).split('\n').map(y => y.trim()).filter(Boolean).join('\n') }));
 const cpOtomatis = v => !v.trim() || cpPernahResmi(v);
 const tglSingkat = t => new Date(t).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 function isiCP(f, paksa) {
@@ -2293,11 +2428,11 @@ async function pindahMapel(f, nama) {
   const draf = S.draf[kunci(lain ? 'lain' : ke.mapel, ke.kelas)], ada = !lain && cariPerangkat(ke), umum = { penyusun: d.penyusun, nip: d.nip, jabatan: d.jabatan };
   if (draf) S.form = { ...draf, kelas: ke.kelas, fase: ke.fase, ...(!lain && { mapel: ke.mapel }) };
   else if (ada) S.form = null;
-  else S.form = { ...ke, ...umum, ...(bawa && { jp: +d.jp, bab1: d.bab1, bab2: d.bab2 }), cp: bawa && !cpOtomatis(d.cp) ? d.cp : cpResmi(ke.mapel, ke.fase) };
+  else S.form = { ...ke, ...umum, ...(bawa && { jp: +d.jp }), ...(bawa && !babOtomatis(d) ? { bab1: d.bab1, bab2: d.bab2 } : isiBuku(ke.mapel, ke.kelas)), cp: bawa && !cpOtomatis(d.cp) ? d.cp : cpResmi(ke.mapel, ke.fase) };
   const id = draf?.id || (!draf && ada?.id); if (id && id !== S.aktif) await pilihPerangkat(id);
   gambar(true); const g = $('#fPerangkat'); if (lain) { g.pilihMapel.value = 'lain'; g.mapel.hidden = false; g.mapel.required = true; $('#ketCP').textContent = ketCP({ mapel: g.mapel.value || 'lain', fase: ke.fase, cp: g.cp.value }); }
   g[nama === 'kelas' ? 'kelas' : 'pilihMapel'].focus({ preventScroll: true });
-  if (draf) toast('Isian yang belum disimpan dibuka kembali.'); else if (ada) toast(`${ada.mapel} Kelas ${ada.kelas} yang tersimpan dibuka.`); else if (d.id) toast(`Isi bab ${ke.mapel || 'mapel ini'} lalu simpan. Data sebelumnya tetap tersimpan.`);
+  if (draf) toast('Isian yang belum disimpan dibuka kembali.'); else if (ada) toast(`${ada.mapel} Kelas ${ada.kelas} yang tersimpan dibuka.`); else if (d.id) toast(`${bukuUntuk(ke.mapel, ke.kelas) ? 'Periksa' : 'Isi'} bab ${ke.mapel || 'mapel ini'} lalu simpan. Data sebelumnya tetap tersimpan.`);
 }
 const bagiWaktu = t => t >= 80 ? [15, 5] : t >= 60 ? [10, 5] : [5, 5];
 const berbingkai = m => ({ ...m, pakaiBingkai: 1 });
@@ -2347,7 +2482,7 @@ const AKSI = {
   async unduhSekolah() { simpanBerkas(await buatLembar('Sekolah', KOL_SEKOLAH, S.daftar.map(x => [x.npsn || '', x.nama, x.kecamatan, x.kota, x.kepsek, x.nip]), ['Isi atau ubah kolom di lembar Sekolah, lalu unggah lewat tombol Impor Excel.', 'Sekolah dikenali dari NPSN. NPSN yang belum ada akan ditambahkan sebagai sekolah baru.', 'Sel yang kosong tidak menghapus isi yang sudah ada di aplikasi.']), 'Daftar Sekolah Majene', '.xlsx'); toast('Daftar sekolah diunduh.'); },
   async templatGuru() { simpanBerkas(await buatLembar('Guru', KOL_GURU, [], ['Isi satu guru per baris di lembar Guru. Kolom wajib: Nama Lengkap dan NPSN Sekolah.', 'NPSN tiap sekolah bisa dilihat di menu Data Sekolah.', 'Kelas: kosongkan untuk guru SMP. Untuk guru SD, isi 1 sampai 6 bagi guru kelas. Guru mapel SD mengosongkan kolom ini.', 'Mata Pelajaran: isi untuk guru mapel SD dan guru SMP. Bila lebih dari satu, pisahkan dengan titik koma, misalnya PJOK; Bahasa Inggris. Tulis agama lengkap, misalnya Agama Islam.', 'Bila Kelas dan Mata Pelajaran kosong, guru SD memilih sendiri saat pertama masuk, dan guru SMP bisa memakai semua mapel.', 'Username dan Password boleh dikosongkan. Aplikasi membuatkannya dan memberi berkas daftar akun setelah impor.', 'Username: huruf, angka, titik, garis bawah, atau strip, minimal 3 huruf. Password minimal 8 karakter.']), 'Templat Impor Guru', '.xlsx'); toast('Templat diunduh.'); },
   async cepat(x) { if (IS_PREVIEW) await masuk(await db.masuk(x)); },
-  async keluar() { await simpanTunda(); try { await db.keluar(); } catch { toko.set('sesi', null); } Object.assign(S, { user: null, perangkat: [], docs: [], ringkas: [], guru: [], kalender: [], cp: [], cpBaca: null, sekolah: {}, daftar: [], rekap: {}, tunggu: [], bukti: new Set(), saring: { kec: '', jenjang: '', cari: '' }, aktif: null, form: null, draf: {}, kalDraf: null, kalTahun: null, rpp: null, slide: null, cover: null, rppMode: 'satu', ai: {}, kaldikTahun: null }); gambar(); },
+  async keluar() { await simpanTunda(); try { await db.keluar(); } catch { toko.set('sesi', null); } Object.assign(S, { user: null, perangkat: [], docs: [], ringkas: [], guru: [], kalender: [], cp: [], cpBaca: null, buku: [], bukuBaca: null, bukuKelas: '', sekolah: {}, daftar: [], rekap: {}, tunggu: [], bukti: new Set(), saring: { kec: '', jenjang: '', cari: '' }, aktif: null, form: null, draf: {}, kalDraf: null, kalTahun: null, rpp: null, slide: null, cover: null, rppMode: 'satu', ai: {}, kaldikTahun: null }); gambar(); },
   async menu(x) { await simpanTunda(); $('.tirai')?.remove(); S.menu = x; S.form = null; S.draf = {}; S.rpp = null; S.slide = null; S.soal = null; S.soalForm = null; S.soalTab = null; if (x === 'atur') { S.ai = {}; for (const k of aktifAI()) if (Date.now() - (toko.get('daftar_' + k)?.t || 0) > UMUR_DAFTAR) ambilModel(k, simpananAI()[k].kunci).then(() => S.menu === 'atur' && gambarAI(k)).catch(() => { /* daftar lama tetap dipakai */ }); } if (S.user.role === 'admin' && ['dasbor', 'guru', 'sekolah'].includes(x)) await muatDaftar(); if (x === 'kalender') S.kalDraf = null; if (x === 'kaldik') S.kalender = await db.list('kalender'); if (x === 'cp') S.cpBaca = null; if (x === 'cp' || x === 'data') S.cp = await db.list('cp').catch(() => S.cp); if (x === 'jurnal') { try { await muatJurnal(); } catch (e) { S.menu = 'dasbor'; gambar(); throw e; } } gambar(); },
   lain() { const e = tirai(`<div class="baris antar"><h2>Menu</h2><button class="btn k" data-t>Tutup</button></div><div>${menuSaya().filter(m => !['dasbor', 'atp', 'prosem', 'rpp'].includes(m[0])).map(tombolNav).join('')}<button class="nav" data-a="keluar">${ik('keluar')}Keluar</button></div>`); e.addEventListener('click', v => { if (v.target === e || v.target.closest('[data-t]')) e.remove(); }); },
   bulan(x) { S.geserBulan = (S.geserBulan || 0) + +x; gambar(true); },
@@ -2358,9 +2493,14 @@ const AKSI = {
   async hapusP(x) { const p = S.perangkat.find(y => y.id === x); if (!await tanya('Hapus perangkat ini?', `${labelP(p)} beserta semua dokumennya akan dihapus permanen.`)) return; await db.hapus('perangkat', x); await muatSemua(); gambar(); toast('Perangkat dihapus.'); },
   sem(x) { S.sem = +x; gambar(); },
   async cpMuat() { const f = $('#fPerangkat'), v = f.cp.value.trim(); if (!cpResmi(f.mapel.value, f.fase.value)) return isiCP(f); if (!cpOtomatis(v) && !await tanya('Isi ulang CP?', 'CP di kolom ini akan diganti dengan teks resmi.', 'Isi ulang')) return; isiCP(f, true); },
+  async babBuku() {
+    const f = $('#fPerangkat'), d = data(f), x = bukuUntuk(d.mapel, +d.kelas); if (!x) throw new Error('Buku mapel ini belum ada di aplikasi.');
+    if (!babOtomatis(d) && !await tanya('Ganti daftar bab?', 'Daftar bab yang sekarang akan diganti dengan daftar isi buku.', 'Ganti')) return;
+    f.bab1.value = x.bab1; f.bab2.value = x.bab2; toast('Bab diisi dari buku. Periksa, lalu simpan.');
+  },
   async babOto() {
     const f = $('#fPerangkat'), d = data(f); if (!d.mapel || !d.cp) throw new Error('Pilih mata pelajaran dan isi CP dulu.');
-    if ((d.bab1 || d.bab2) && !await tanya('Ganti daftar bab?', 'Daftar bab yang sudah diketik akan diganti.', 'Ganti')) return;
+    if (!babOtomatis(d) && !await tanya('Ganti daftar bab?', 'Daftar bab yang sudah diketik akan diganti.', 'Ganti')) return;
     const m = !kunciAI().kunci, h = await jalanAI('Menyusun bab dari CP', m, () => buatBab({ ...d, kelas: +d.kelas }, m)); f.bab1.value = h.bab1; f.bab2.value = h.bab2; toast('Bab tersusun. Periksa, lalu simpan.');
   },
   async buatATP(x, m) { const p = aktif(); if (!await pastiAI(m) || !await timpa(dok('atp'))) return; await jalanAI('Membuat ATP', m, () => buatATP(p, m)); gambar(); },
@@ -2399,6 +2539,10 @@ const AKSI = {
     e.querySelector('form').onsubmit = v => { v.preventDefault(); v.stopPropagation(); const d = data(v.target); kerja(async () => { if (d.kelas === 'mapel' && !ampuDipilih(v.target)) throw new Error(KURANG_AMPU); await db.simpanGuru({ ...(g.id && { id: g.id }), nama: d.nama, nip: d.nip, username: d.username, password: d.password, aktif: d.aktif === 'on', sekolah_id: d.sekolah_id, ...uraiKelas(d.kelas ?? -1), mapel_ampu: ampuDipilih(v.target) }); e.remove(); await segarkanGuru(+d.sekolah_id); toast('Data guru disimpan.'); }, v.submitter); };
   },
   async guruHapus(x) { const g = S.guru.find(y => y.id === x), n = S.perangkat.filter(p => p.guru_id === x).length; if (!await tanya(`Hapus ${g.nama}?`, `Akun${n ? ` dan ${n} perangkat ajar miliknya` : ''} akan dihapus permanen. Untuk menutup akses saja, ubah statusnya menjadi nonaktif.`)) return; await db.hapus('guru', x); await segarkanGuru(); toast('Guru dihapus.'); },
+  bukuTulis() { S.bukuBaca = [{ mapel: '', kelas: '', sumber: '', bab1: '', bab2: '' }]; gambar(); }, bukuBatal() { S.bukuBaca = null; gambar(true); },
+  bukuBuang(x) { const f = $('form[data-f=fBuku]'); S.bukuBaca = isianBuku(data(f)).filter((_, i) => i !== +x); gambar(true); },
+  bukuUbah(x) { const i = x.indexOf('|'), b = bukuUntuk(x.slice(i + 1), x.slice(0, i)); S.bukuBaca = [{ mapel: b.mapel, kelas: b.kelas, sumber: b.sumber, bab1: b.bab1, bab2: b.bab2 }]; gambar(); },
+  async bukuHapus(x) { const b = S.buku.find(y => y.id === x), ada = BUKU[b.mapel]?.[b.kelas]; if (!await tanya(ada ? 'Kembalikan ke bawaan?' : 'Hapus buku ini?', `Daftar bab ${b.mapel} Kelas ${b.kelas} yang disimpan akan dihapus. Perangkat yang sudah dibuat guru tidak berubah.`, ada ? 'Kembalikan' : 'Hapus')) return; await db.hapus('buku', x); S.buku = S.buku.filter(y => y.id !== x); gambar(true); },
   cpPilih() { $('#cpBerkas').click(); }, cpBatal() { S.cpBaca = null; gambar(true); },
   async cpHapus(x) { const c = S.cp.find(y => y.id === x); if (!await tanya(CP[c.mapel] ? 'Kembalikan ke CP bawaan?' : 'Hapus CP ini?', `CP unggahan ${c.mapel} akan dihapus. Perangkat yang sudah dibuat guru tidak berubah.`, CP[c.mapel] ? 'Kembalikan' : 'Hapus')) return; await db.hapus('cp', x); S.cp = S.cp.filter(y => y.id !== x); gambar(true); },
   kalPilih() { $('#kalBerkas').click(); },
@@ -2469,6 +2613,13 @@ const UBAH = {
   aiAktif: e => { ubahAI(e.dataset.x, { mati: !e.checked }); gambar(true); },
   kaldikTahun: e => { S.kaldikTahun = e.value; gambar(); },
   kalTahun: e => { S.kalTahun = e.value; S.kalDraf = null; gambar(); },
+  bukuKelas: e => { S.bukuKelas = e.value; gambar(true); },
+  bukuBerkas: async e => {
+    const files = [...e.files]; e.value = ''; if (!files.length) return; const jadi = [], salah = [];
+    for (const f of files) try { jadi.push(await bacaBuku(f)); } catch (x) { if (/Dibatalkan/.test(x.message)) break; salah.push(x.message.startsWith(f.name) ? x.message : `${f.name}: ${x.message}`); }
+    if (jadi.length) { S.bukuBaca = jadi; gambar(); toast(`${jadi.length} buku terbaca. Periksa, lalu simpan.`); }
+    if (salah.length) { const m = tirai(`<h2>${salah.length} buku tidak terbaca</h2><ul>${salah.map(x => `<li>${esc(x)}</li>`).join('')}</ul><button class="btn u">Tutup</button>`); $('button.u', m).onclick = () => m.remove(); }
+  },
   cpBerkas: async e => {
     const files = [...e.files]; e.value = ''; if (!files.length) return; const isi = {}; let ai = false;
     const gabung = o => { for (const m in o) if (!CP_LEWATI.test(m)) isi[m] = { ...isi[m], ...o[m] }; };
@@ -2542,6 +2693,13 @@ const KIRIM = {
   async fSlide(d, m) {
     const p = aktif(), x = S.docs.find(y => y.id === S.slide); if (!await pastiAI(m) || !await timpa(x.isi.slide)) return;
     await jalanAI('Membuat slide presentasi', m, () => buatSlide(p, x, { pemantik: d.pemantik, nama: d.nama, jumlah: +d.jumlah, ...(d.pert != null && { pert: +d.pert }) }, m)); gambar();
+  },
+  async fBuku(d) {
+    const l = isianBuku(d), kunci = l.map(x => `${x.kelas}|${x.mapel}`); if (new Set(kunci).size < l.length) throw new Error('Ada dua buku dengan mapel dan kelas yang sama. Lewati salah satunya.');
+    for (const x of l) { if (!x.bab1 || !x.bab2) throw new Error(`Isi bab kedua semester untuk ${x.mapel} Kelas ${x.kelas}.`); if (x.kelas < 7 && MAPEL_SMP.includes(x.mapel) && !cpResmi(x.mapel, faseDari(x.kelas))) throw new Error(`${x.mapel} hanya untuk SMP. Periksa kelasnya.`); }
+    S.bukuBaca = l;
+    for (const { mapel, kelas, sumber, bab1, bab2 } of l) { const ada = S.buku.find(y => y.mapel === mapel && +y.kelas === kelas), r2 = await db.simpan('buku', { ...(ada && { id: ada.id }), mapel, kelas, sumber, bab1, bab2, diubah: new Date().toISOString() }); S.buku = [...S.buku.filter(y => y.id !== r2.id), r2]; }
+    S.bukuBaca = null; gambar(); toast(`${l.length} buku disimpan. Guru langsung mendapat daftar babnya.`);
   },
   async fCP(d) {
     const B = S.cpBaca, pilih = Object.entries(d).filter(([k]) => /^m\d+$/.test(k)).map(x => x[1]); if (!pilih.length) throw new Error('Centang minimal satu mapel.');
