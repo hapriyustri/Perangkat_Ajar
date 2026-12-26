@@ -306,7 +306,7 @@ function bacaCP(teksCP) {
 const daftarButir = el => el.filter(e => !e.proses).map(e => `${e.elemen}\n${e.butir.map(b => `  [${b.kode}] ${b.t}`).join('\n')}`).join('\n');
 
 // ---------- STATE ----------
-const S = { user: null, menu: 'dasbor', perangkat: [], ringkas: [], docs: [], aktif: null, sekolah: {}, daftar: [], rekap: {}, tunggu: [], bukti: new Set(), saring: { kab: '', kec: '', jenjang: '', cari: '' }, guru: [], kalender: [], cp: [], cpBaca: null, buku: [], bukuBaca: null, bukuKelas: '', geserBulan: 0, sem: 1, rpp: null, slide: null, kaldikTahun: null, kalTahun: null, kalDraf: null, form: null, draf: {}, jurnal: [], jBuka: null, jForm: null, jCatat: null, jGuru: null, soal: null, soalForm: null, soalTab: null, ai: {} };
+const S = { user: null, menu: 'dasbor', perangkat: [], ringkas: [], docs: [], aktif: null, sekolah: {}, daftar: [], rekap: {}, tunggu: [], bukti: new Set(), saring: { kab: '', kec: '', jenjang: '', cari: '' }, guru: [], kalender: [], kalenderSemua: [], kalKab: null, cp: [], cpBaca: null, buku: [], bukuBaca: null, bukuKelas: '', geserBulan: 0, sem: 1, rpp: null, slide: null, kaldikTahun: null, kalTahun: null, kalDraf: null, form: null, draf: {}, jurnal: [], jBuka: null, jForm: null, jCatat: null, jGuru: null, soal: null, soalForm: null, soalTab: null, ai: {} };
 const aktif = () => S.perangkat.find(p => p.id === S.aktif);
 const dok = (jenis, sem = 0) => S.docs.find(d => d.jenis === jenis && d.semester === sem);
 const tahunKini = () => { const d = new Date(), y = d.getFullYear() - (d.getMonth() < 5 ? 1 : 0); return `${y}/${y + 1}`; };
@@ -323,10 +323,11 @@ function terjemah(e) {
   if (/guru_username_key/.test(m)) return 'Username sudah dipakai guru lain.';
   if (/sekolah_npsn_key/.test(m)) return 'NPSN itu sudah dipakai sekolah lain di daftar.';
   if (/guru_sekolah_id_fkey/.test(m)) return 'Sekolah ini masih punya guru. Pindahkan atau hapus gurunya dulu.';
-  if (/Could not find the .*(function|column|table .*(bukti_daftar|jurnal|buku))|dokumen_jenis_check|(menunggu|sekolah_id|npsn|kecamatan|kelas|mapel_ampu)\W.*does not exist/i.test(m)) return 'Database belum diperbarui. Jalankan berkas 12_data_buku.sql, lalu 13_sekolah_polewali_mandar.sql, di Supabase SQL Editor. Setelah itu coba lagi.';
+  if (/Could not find the .*(function|column|table .*(bukti_daftar|jurnal|buku))|dokumen_jenis_check|(menunggu|sekolah_id|npsn|kecamatan|kelas|mapel_ampu)\W.*does not exist/i.test(m)) return 'Database belum diperbarui. Jalankan berkas 12_data_buku.sql, 13_sekolah_polewali_mandar.sql, lalu 14_kalender_polewali_mandar.sql di Supabase SQL Editor. Setelah itu coba lagi.';
   if (/guru_username_check|guru_check/.test(m)) return 'Username minimal 3 huruf.';
   if (/public\.cp\b|relation "cp"/.test(m)) return 'Tabel CP belum ada di database. Jalankan berkas 3_tambah_cp.sql di Supabase SQL Editor, lalu coba lagi.';
-  if (/kalender_tahun_key/.test(m)) return 'Kalender tahun ini sudah ada.';
+  if (/kalender_tahun_key/.test(m)) return 'Database belum diperbarui. Jalankan berkas 14_kalender_polewali_mandar.sql di Supabase SQL Editor, lalu coba lagi.';
+  if (/kalender_tahun_kabupaten_key/.test(m)) return 'Kalender tahun ini sudah ada untuk kabupaten itu. Muat ulang halaman.';
   if (/row-level security|JWT expired|permission denied/i.test(m)) return 'Sesi berakhir atau akses ditolak. Silakan masuk lagi.';
   return m;
 }
@@ -447,15 +448,18 @@ const KABUPATEN = ['Majene', 'Polewali Mandar'];
 const kabupaten = s => KEC_POLMAN.has(str(s?.kecamatan).trim().toLowerCase()) || /polewali|polman/i.test(s?.kota || '') ? 'Polewali Mandar' : 'Majene';
 const daftarKec = (list, kab) => [...new Set(list.filter(x => !kab || kabupaten(x) === kab).map(x => x.kecamatan))].filter(Boolean).sort();
 const urutSekolah = (a, b) => kabupaten(a).localeCompare(kabupaten(b)) || a.kecamatan.localeCompare(b.kecamatan) || jenjang(a).localeCompare(jenjang(b)) || a.nama.localeCompare(b.nama, 'id', { numeric: true });
+// Tiap kabupaten punya kalender sendiri. S.kalender hanya berisi kalender kabupaten sekolah yang sedang dibuka.
+const kabKalender = k => k.kabupaten || 'Majene';
+function pilahKalender(semua = S.kalenderSemua) { S.kalenderSemua = semua; S.kalender = S.sekolah.id ? semua.filter(k => kabKalender(k) === kabupaten(S.sekolah)) : []; }
 async function muatSemua() {
   if (S.user.role === 'admin') {
     const [kalender, cp, buku] = await Promise.all([db.list('kalender'), db.list('cp').catch(() => []), db.list('buku').catch(() => []), muatDaftar()]);
-    Object.assign(S, { kalender, cp, buku });
+    Object.assign(S, { cp, buku }); pilahKalender(kalender);
     const lama = toko.get('sekolah'), ada = id => S.daftar.some(x => x.id === id);
     return muatSekolah(ada(S.sekolah.id) ? S.sekolah.id : ada(lama) ? lama : S.daftar.find(x => S.rekap[x.id])?.id || S.daftar[0]?.id);
   }
   const [perangkat, ringkas, kalender, sekolah, cp, buku] = await Promise.all([db.list('perangkat'), db.ringkas(), db.list('kalender'), db.sekolahSaya(), db.list('cp').catch(() => []), db.list('buku').catch(() => [])]);
-  Object.assign(S, { cp, buku, perangkat, ringkas, kalender, sekolah: sekolah || {} });
+  Object.assign(S, { cp, buku, perangkat, ringkas, sekolah: sekolah || {} }); pilahKalender(kalender);
   await pilihAwal();
 }
 const pilihAwal = () => { const lama = toko.get('aktif'); return pilihPerangkat(S.perangkat.some(p => p.id === lama) ? lama : S.perangkat[0]?.id || null); };
@@ -463,11 +467,11 @@ const pilihAwal = () => { const lama = toko.get('aktif'); return pilihPerangkat(
 async function muatDaftar() {
   const [daftar, rekap, tunggu, bukti] = await Promise.all([db.list('sekolah'), db.rekap(), db.list('guru', { menunggu: true }), db.list('bukti_daftar')]);
   Object.assign(S, { daftar: daftar.sort(urutSekolah), rekap: rekap || {}, tunggu, bukti: new Set(bukti.map(x => x.guru_id)) });
-  if (S.sekolah.id) S.sekolah = S.daftar.find(x => x.id === S.sekolah.id) || {};
+  if (S.sekolah.id) { S.sekolah = S.daftar.find(x => x.id === S.sekolah.id) || {}; pilahKalender(); }
 }
 // Guru dan perangkat dimuat per sekolah supaya tetap ringan untuk ratusan sekolah
 async function muatSekolah(id) {
-  await simpanTunda(); S.sekolah = S.daftar.find(x => x.id === id) || {}; toko.set('sekolah', S.sekolah.id || null);
+  await simpanTunda(); S.sekolah = S.daftar.find(x => x.id === id) || {}; pilahKalender(); toko.set('sekolah', S.sekolah.id || null);
   Object.assign(S, S.sekolah.id ? await db.dataSekolah(S.sekolah.id) : { guru: [], perangkat: [], ringkas: [] });
   await pilihAwal();
 }
@@ -499,6 +503,7 @@ const status = t => { const e = $('#status'); if (e) e.textContent = t; };
 addEventListener('beforeunload', e => { if (tunda) { simpanTunda(); e.preventDefault(); } });
 
 // ---------- PERHITUNGAN PEKAN & JP ----------
+const kalenderAdmin = () => S.kalenderSemua.find(k => k.tahun === S.kalTahun && kabKalender(k) === S.kalKab);
 const kalenderUntuk = tahun => S.kalender.find(k => k.tahun === tahun)?.data || KAL.contoh;
 function pekanSemester(p, sem) {
   const k = kalenderUntuk(p.tahun)[sem], list = [], awal = [];
@@ -2002,7 +2007,7 @@ function dasborAdmin() {
   const j = jumlahRekap(S.daftar), tot = j.perangkat * 4, kunci = x => x.kecamatan || 'Tanpa kecamatan', nSMP = S.daftar.filter(x => jenjang(x) === 'SMP').length, kel = new Map();
   for (const x of S.daftar) { const k = `${kabupaten(x)}|${kunci(x)}`; kel.set(k, [...(kel.get(k) || []), x]); }
   const barisRekap = (nama, list, gaya = '') => { const q = jumlahRekap(list), t = q.perangkat * 4; return `<tr${gaya}><td><b>${esc(nama)}</b></td><td>${list.length}</td><td>${q.guru}</td><td>${q.perangkat}</td><td>${t ? `<div class="batang" role="img" aria-label="${q.inti} dari ${t}"><i style="width:${Math.min(100, q.inti / t * 100)}%"></i></div><span class="redup">${q.inti}/${t}</span>` : '<span class="redup">-</span>'}</td></tr>`; };
-  const th = tahunKini(), tugas = [[S.daftar.every(x => x.kepsek), 'sekolah', `Isi kepala sekolah (${S.daftar.filter(x => !x.kepsek).length} belum)`], [S.kalender.some(k => k.tahun === th), 'kalender', `Simpan kalender ${th}`], [!S.tunggu.length, 'guru', S.tunggu.length ? `Setujui ${S.tunggu.length} pendaftar` : 'Setujui pendaftar']];
+  const th = tahunKini(), tanpaKal = KABUPATEN.filter(kab => S.daftar.some(x => kabupaten(x) === kab) && !S.kalenderSemua.some(k => k.tahun === th && kabKalender(k) === kab)), tugas = [[S.daftar.every(x => x.kepsek), 'sekolah', `Isi kepala sekolah (${S.daftar.filter(x => !x.kepsek).length} belum)`], [!tanpaKal.length, 'kalender', `Simpan kalender ${th}${tanpaKal.length ? ` (${tanpaKal.join(', ')})` : ''}`], [!S.tunggu.length, 'guru', S.tunggu.length ? `Setujui ${S.tunggu.length} pendaftar` : 'Setujui pendaftar']];
   return `<div class="baris antar"><div><h1 style="font-size:27px">${salam()}</h1><p class="redup" style="font-size:15px">Berikut perkembangan perangkat ajar se-Kabupaten Majene dan Polewali Mandar.</p></div><button class="btn u" data-a="menu" data-x="guru">Kelola guru</button></div>
   <div class="stat">${statKartu('sekolah', '#9A80DC', '#EADFF8', S.daftar.length, 'Sekolah', `${S.daftar.length - nSMP} SD, ${nSMP} SMP. ${j.aktif} punya guru`, '#5B3FAE')}${statKartu('guru', '#5FB37F', '#DDF0E3', j.guru, 'Guru', S.tunggu.length ? `${S.tunggu.length} menunggu` : 'Tidak ada antrean', '#25663F')}${statKartu('data', '#EC7F95', '#FDE0E2', j.perangkat, 'Perangkat', tot ? `${Math.round(j.inti / tot * 100)}% dokumen inti` : 'Belum ada', '#A52F49')}${statKartu('rpp', '#E2AC35', '#FDEBC8', j.rpp, 'RPP + LKPD', j.rpp ? 'Sudah dibuat' : 'Belum ada', '#7A5200')}</div>
   <div class="das"><div>${kotakTunggu(3)}<section class="kaca kotak"><h2 style="margin-bottom:10px">Kemajuan per kecamatan</h2>
@@ -2317,18 +2322,18 @@ const HAL = {
     const ada = S.kalender.some(k => k.tahun === t), k = kalenderUntuk(t); let strip;
     if (p?.tahun === t) strip = pita(p); else { const d = S.docs; S.docs = []; try { strip = pita({ tahun: t, kelas: p?.kelas || 5 }); } finally { S.docs = d; } }
     const rentang = (s, a) => { const [m1, w1] = a.dari, [m2, w2] = a.sampai, B = BULAN[s]; return m1 === m2 ? `${B[m1]}, pekan ${w1 === w2 ? w1 : `${w1}–${w2}`}` : `${B[m1]} pekan ${w1} – ${B[m2]} pekan ${w2}`; };
-    return `<div class="baris antar"><div><h1>Kalender Pendidikan</h1><p class="redup">${ada ? 'Ditetapkan oleh Admin dan dipakai untuk menyusun PROTA dan PROSEM.' : 'Tahun ini belum diisi Admin.'}</p></div><select data-c="kaldikTahun" aria-label="Tahun pelajaran" style="width:auto;margin:0">${opsi(t, pilihan)}</select></div>
+    return `<div class="baris antar"><div><h1>Kalender Pendidikan</h1><p class="redup">Kabupaten ${kabupaten(S.sekolah)}. ${ada ? 'Ditetapkan oleh Admin dan dipakai untuk menyusun PROTA dan PROSEM.' : 'Tahun ini belum diisi Admin.'}</p></div><select data-c="kaldikTahun" aria-label="Tahun pelajaran" style="width:auto;margin:0">${opsi(t, pilihan)}</select></div>
     ${ada ? '' : '<div class="awas">Yang tampil adalah kalender bawaan aplikasi. Minta Admin mengunggah Kalender Pendidikan agar PROTA dan PROSEM sesuai dengan daerah Anda.</div>'}
     <section class="kaca kotak"><h2 style="margin-bottom:14px">Pekan efektif${p?.tahun === t ? ` untuk ${esc(p.mapel)}, Kelas ${p.kelas}` : ''}</h2>${strip}${LEG}</section>
     ${k.baca ? `<section class="kaca kotak"><h2 style="margin-bottom:10px">Kalender ${esc(t)}</h2>${bulanKaldik(k.baca)}</section><section class="kaca kotak"><h2 style="margin-bottom:6px">Tanggal penting</h2><div class="gulir"><table class="tb"><thead><tr><th>Tanggal</th><th>Agenda</th><th>Jenis</th></tr></thead><tbody>${k.baca.agenda.map(a => `<tr><td style="white-space:nowrap">${tglTeks(a.a, a.b)}</td><td>${esc(a.nama)}</td><td>${WARNA_KALDIK[a.jenis][1]}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
     <section class="kaca kotak"><h2>Agenda per pekan di PROSEM</h2>${[1, 2].map(s => `<h3 style="margin:16px 0 4px">Semester ${SEM[s]}</h3>${k[s].agenda.length ? `<div class="gulir"><table class="tb"><tbody>${[...k[s].agenda].sort((a, b) => a.dari[0] * 10 + a.dari[1] - b.dari[0] * 10 - b.dari[1]).map(a => `<tr><td style="width:36%">${rentang(s, a)}</td><td>${esc(a.nama)}${a.jenis === 'mpls' ? ' <span class="redup">(hanya kelas 1, 7, dan 10)</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="redup">Tidak ada agenda khusus.</p>'}`).join('')}</section>`;
   },
   kalender() {
-    S.kalTahun ||= aktif()?.tahun || tahunKini();
-    const ada = S.kalender.find(k => k.tahun === S.kalTahun), k = S.kalDraf ||= salin(ada?.data || KAL.contoh);
+    S.kalTahun ||= aktif()?.tahun || tahunKini(); S.kalKab ||= kabupaten(S.sekolah);
+    const ada = kalenderAdmin(), k = S.kalDraf ||= salin(ada?.data || KAL.contoh);
     const semu = { tahun: S.kalTahun, kelas: 5 }, asli = S.kalender; S.kalender = [{ tahun: S.kalTahun, data: k }]; let pt; try { const dt = S.docs; S.docs = []; pt = pita(semu); S.docs = dt; } finally { S.kalender = asli; }
     const lok = (s, i, key, v) => `<div class="baris" style="flex-wrap:nowrap;gap:4px"><select data-c="agB" data-x="${s}.${i}.${key}" aria-label="Bulan" style="min-width:104px;margin:0;padding:8px">${opsi(v[0], BULAN[s].map((b, j) => [j, b]))}</select><select data-c="agP" data-x="${s}.${i}.${key}" aria-label="Pekan" style="min-width:62px;margin:0;padding:8px">${opsi(v[1], Array.from({ length: k[s].pekan[v[0]] }, (_, j) => j + 1))}</select></div>`;
-    return `<div class="baris antar"><div><h1>Kalender pekan</h1><p class="redup">${ada ? 'Kalender tersimpan untuk tahun ini.' : 'Tahun ini masih memakai kalender bawaan.'}</p></div><div class="baris"><select data-c="kalTahun" aria-label="Tahun pelajaran" style="width:auto;margin:0">${opsi(S.kalTahun, daftarTahun())}</select><button class="btn u" data-a="kalSimpan">Simpan kalender</button></div></div>
+    return `<div class="baris antar"><div><h1>Kalender pekan</h1><p class="redup">${ada ? `Kalender Kab. ${S.kalKab} tersimpan untuk tahun ini.` : `Kab. ${S.kalKab} masih memakai kalender bawaan untuk tahun ini.`} Hanya guru di kabupaten itu yang melihatnya.</p></div><div class="baris"><select data-c="kalKab" aria-label="Kabupaten" style="width:auto;margin:0">${opsi(S.kalKab, KABUPATEN)}</select><select data-c="kalTahun" aria-label="Tahun pelajaran" style="width:auto;margin:0">${opsi(S.kalTahun, daftarTahun())}</select><button class="btn u" data-a="kalSimpan">Simpan kalender</button></div></div>
     <section class="kaca kotak"><div class="baris antar"><div style="flex:1;min-width:240px"><h2>Unggah Kalender Pendidikan</h2><p class="redup">PDF atau foto Kaldik dari Dinas Pendidikan. AI membaca tanggalnya, lalu aplikasi mengisi pekan efektif, libur, dan asesmen di bawah.</p></div><button class="btn" data-a="kalPilih">Pilih berkas</button><input type="file" id="kalBerkas" data-c="kalBerkas" accept=".pdf,.jpg,.jpeg,.png,.webp" aria-label="Berkas kalender pendidikan" hidden></div>${k.baca ? hasilBaca(k) : ''}</section>
     <section class="kaca kotak">${pt}${LEG}<div class="baris" style="margin-top:16px"><span class="redup">Mulai dari:</span><button class="btn k" data-a="kalPreset" data-x="contoh">Contoh PROSEM 2026/2027</button><button class="btn k" data-a="kalPreset" data-x="prompt">Rincian di prompt (18/19 pekan)</button></div></section>
     ${[1, 2].map(s => `<section class="kaca kotak"><h2 style="margin-bottom:12px">Semester ${SEM[s]}</h2><div class="baris" style="margin-bottom:16px">${BULAN[s].map((b, m) => `<label style="width:122px">${b}<select data-c="kalPekan" data-x="${s}.${m}">${opsi(k[s].pekan[m], [[4, '4 pekan'], [5, '5 pekan']])}</select></label>`).join('')}</div>
@@ -2488,8 +2493,8 @@ const AKSI = {
   async unduhSekolah() { simpanBerkas(await buatLembar('Sekolah', KOL_SEKOLAH, S.daftar.map(x => [x.npsn || '', x.nama, x.kecamatan, x.kota, x.kepsek, x.nip]), ['Isi atau ubah kolom di lembar Sekolah, lalu unggah lewat tombol Impor Excel.', 'Sekolah dikenali dari NPSN. NPSN yang belum ada akan ditambahkan sebagai sekolah baru.', 'Sel yang kosong tidak menghapus isi yang sudah ada di aplikasi.']), 'Daftar Sekolah Majene dan Polewali Mandar', '.xlsx'); toast('Daftar sekolah diunduh.'); },
   async templatGuru() { simpanBerkas(await buatLembar('Guru', KOL_GURU, [], ['Isi satu guru per baris di lembar Guru. Kolom wajib: Nama Lengkap dan NPSN Sekolah.', 'NPSN tiap sekolah bisa dilihat di menu Data Sekolah.', 'Kelas: kosongkan untuk guru SMP. Untuk guru SD, isi 1 sampai 6 bagi guru kelas. Guru mapel SD mengosongkan kolom ini.', 'Mata Pelajaran: isi untuk guru mapel SD dan guru SMP. Bila lebih dari satu, pisahkan dengan titik koma, misalnya PJOK; Bahasa Inggris. Tulis agama lengkap, misalnya Agama Islam.', 'Bila Kelas dan Mata Pelajaran kosong, guru SD memilih sendiri saat pertama masuk, dan guru SMP bisa memakai semua mapel.', 'Username dan Password boleh dikosongkan. Aplikasi membuatkannya dan memberi berkas daftar akun setelah impor.', 'Username: huruf, angka, titik, garis bawah, atau strip, minimal 3 huruf. Password minimal 8 karakter.']), 'Templat Impor Guru', '.xlsx'); toast('Templat diunduh.'); },
   async cepat(x) { if (IS_PREVIEW) await masuk(await db.masuk(x)); },
-  async keluar() { await simpanTunda(); try { await db.keluar(); } catch { toko.set('sesi', null); } Object.assign(S, { user: null, perangkat: [], docs: [], ringkas: [], guru: [], kalender: [], cp: [], cpBaca: null, buku: [], bukuBaca: null, bukuKelas: '', sekolah: {}, daftar: [], rekap: {}, tunggu: [], bukti: new Set(), saring: { kab: '', kec: '', jenjang: '', cari: '' }, aktif: null, form: null, draf: {}, kalDraf: null, kalTahun: null, rpp: null, slide: null, cover: null, rppMode: 'satu', ai: {}, kaldikTahun: null }); gambar(); },
-  async menu(x) { await simpanTunda(); $('.tirai')?.remove(); S.menu = x; S.form = null; S.draf = {}; S.rpp = null; S.slide = null; S.soal = null; S.soalForm = null; S.soalTab = null; if (x === 'atur') { S.ai = {}; for (const k of aktifAI()) if (Date.now() - (toko.get('daftar_' + k)?.t || 0) > UMUR_DAFTAR) ambilModel(k, simpananAI()[k].kunci).then(() => S.menu === 'atur' && gambarAI(k)).catch(() => { /* daftar lama tetap dipakai */ }); } if (S.user.role === 'admin' && ['dasbor', 'guru', 'sekolah'].includes(x)) await muatDaftar(); if (x === 'kalender') S.kalDraf = null; if (x === 'kaldik') S.kalender = await db.list('kalender'); if (x === 'cp') S.cpBaca = null; if (x === 'cp' || x === 'data') S.cp = await db.list('cp').catch(() => S.cp); if (x === 'jurnal') { try { await muatJurnal(); } catch (e) { S.menu = 'dasbor'; gambar(); throw e; } } gambar(); },
+  async keluar() { await simpanTunda(); try { await db.keluar(); } catch { toko.set('sesi', null); } Object.assign(S, { user: null, perangkat: [], docs: [], ringkas: [], guru: [], kalender: [], kalenderSemua: [], kalKab: null, cp: [], cpBaca: null, buku: [], bukuBaca: null, bukuKelas: '', sekolah: {}, daftar: [], rekap: {}, tunggu: [], bukti: new Set(), saring: { kab: '', kec: '', jenjang: '', cari: '' }, aktif: null, form: null, draf: {}, kalDraf: null, kalTahun: null, rpp: null, slide: null, cover: null, rppMode: 'satu', ai: {}, kaldikTahun: null }); gambar(); },
+  async menu(x) { await simpanTunda(); $('.tirai')?.remove(); S.menu = x; S.form = null; S.draf = {}; S.rpp = null; S.slide = null; S.soal = null; S.soalForm = null; S.soalTab = null; if (x === 'atur') { S.ai = {}; for (const k of aktifAI()) if (Date.now() - (toko.get('daftar_' + k)?.t || 0) > UMUR_DAFTAR) ambilModel(k, simpananAI()[k].kunci).then(() => S.menu === 'atur' && gambarAI(k)).catch(() => { /* daftar lama tetap dipakai */ }); } if (S.user.role === 'admin' && ['dasbor', 'guru', 'sekolah'].includes(x)) await muatDaftar(); if (x === 'kalender') { S.kalDraf = null; S.kalKab = kabupaten(S.sekolah); } if (x === 'kaldik') pilahKalender(await db.list('kalender')); if (x === 'cp') S.cpBaca = null; if (x === 'cp' || x === 'data') S.cp = await db.list('cp').catch(() => S.cp); if (x === 'jurnal') { try { await muatJurnal(); } catch (e) { S.menu = 'dasbor'; gambar(); throw e; } } gambar(); },
   lain() { const e = tirai(`<div class="baris antar"><h2>Menu</h2><button class="btn k" data-t>Tutup</button></div><div>${menuSaya().filter(m => !['dasbor', 'atp', 'prosem', 'rpp'].includes(m[0])).map(tombolNav).join('')}<button class="nav" data-a="keluar">${ik('keluar')}Keluar</button></div>`); e.addEventListener('click', v => { if (v.target === e || v.target.closest('[data-t]')) e.remove(); }); },
   bulan(x) { S.geserBulan = (S.geserBulan || 0) + +x; gambar(true); },
   async langkah(x) { const [j, s] = x.split('.'); if (+s) S.sem = +s; await AKSI.menu(j); },
@@ -2555,7 +2560,7 @@ const AKSI = {
   kalPreset(x) { S.kalDraf = salin(KAL[x]); gambar(true); },
   agHapus(x) { const [s, i] = x.split('.'); S.kalDraf[s].agenda.splice(+i, 1); gambar(true); },
   agTambah(x) { S.kalDraf[x].agenda.push(ag('libur', 'Libur', 'LIBUR', 0, 1, 0, 1, '-')); gambar(true); },
-  async kalSimpan() { for (const s of [1, 2]) for (const a of S.kalDraf[s].agenda) if (a.dari[0] * 10 + a.dari[1] > a.sampai[0] * 10 + a.sampai[1]) throw new Error(`Agenda "${a.nama}" berakhir sebelum mulai.`); const l = S.kalender.find(k => k.tahun === S.kalTahun); const r = await db.simpan('kalender', { ...(l && { id: l.id }), tahun: S.kalTahun, data: S.kalDraf }); S.kalender = [...S.kalender.filter(k => k.tahun !== S.kalTahun), r]; S.kalDraf = null; gambar(true); toast('Kalender disimpan.'); }
+  async kalSimpan() { for (const s of [1, 2]) for (const a of S.kalDraf[s].agenda) if (a.dari[0] * 10 + a.dari[1] > a.sampai[0] * 10 + a.sampai[1]) throw new Error(`Agenda "${a.nama}" berakhir sebelum mulai.`); const l = kalenderAdmin(); const r = await db.simpan('kalender', { ...(l && { id: l.id }), tahun: S.kalTahun, kabupaten: S.kalKab, data: S.kalDraf }); pilahKalender([...S.kalenderSemua.filter(k => k !== l), r]); S.kalDraf = null; gambar(true); toast(`Kalender Kab. ${S.kalKab} disimpan.`); }
 };
 const UBAH = {
   rpe: e => { const v = e.dataset.x === 'hari' ? +e.value : e.value; toko.set('rpe_' + S.user.id, { ...setelanRPE(), [e.dataset.x]: v }); gambar(true); },
@@ -2619,7 +2624,7 @@ const UBAH = {
   aiModel: async e => { const k = e.dataset.x, lama = modelAI(k); if (e.value === '__lain__') { S.ai[k] = { ...S.ai[k], ketik: 1 }; gambarAI(k); $(`[data-ai="${k}"] [name=model]`).focus(); return; } ubahAI(k, { model: e.value }); if (!simpananAI()[k].kunci) return gambarAI(k, 'Model dipilih. Isi kunci API untuk memakainya.'); if (!await ujiAI(k) && lama !== modelAI(k)) gambarAI(k, `${S.ai[k].t} Model sebelumnya: ${lama}.`, true); },
   aiAktif: e => { ubahAI(e.dataset.x, { mati: !e.checked }); gambar(true); },
   kaldikTahun: e => { S.kaldikTahun = e.value; gambar(); },
-  kalTahun: e => { S.kalTahun = e.value; S.kalDraf = null; gambar(); },
+  kalTahun: e => { S.kalTahun = e.value; S.kalDraf = null; gambar(); }, kalKab: e => { S.kalKab = e.value; S.kalDraf = null; gambar(); },
   bukuKelas: e => { S.bukuKelas = e.value; gambar(true); },
   bukuBerkas: async e => {
     const files = [...e.files]; e.value = ''; if (!files.length) return; const jadi = [], salah = [];
